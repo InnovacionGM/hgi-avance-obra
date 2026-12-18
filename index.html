@@ -12,9 +12,25 @@
 :root{--azul:#0f3b5f;--azul2:#1d5c8c;--gris:#6b7280;--borde:#e5e7eb;--fondo:#f5f6f8;--rojo:#b91c1c;--verde:#15803d;--ambar:#b45309}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--fondo);color:#111827;font-size:15px}
-header{position:sticky;top:0;z-index:20;background:var(--azul);color:#fff;padding:10px 14px calc(10px);display:flex;align-items:center;gap:10px}
-header h1{font-size:16px;margin:0;flex:1}
-header small{opacity:.8;font-size:12px}
+header{position:sticky;top:0;z-index:20;background:var(--azul);color:#fff;padding:8px 12px 6px}
+.hfila{display:flex;align-items:center;gap:8px}
+.logoH{height:40px;width:auto;flex:none}
+.htit{flex:1;font-weight:700;font-size:15px;line-height:1.2;border-left:1px solid rgba(255,255,255,.35);padding-left:8px}
+.chip{display:block;font-size:10px;font-weight:700;letter-spacing:.5px;background:#fff;color:#c2410c;border-radius:4px;padding:1px 5px;width:max-content;margin-top:2px}
+.hinfo{display:flex;justify-content:space-between;gap:8px;font-size:12px;opacity:.92;margin-top:6px;border-top:1px solid rgba(255,255,255,.2);padding-top:5px;flex-wrap:wrap}
+.logoLogin{width:220px;max-width:80%;display:block;margin:4px auto 6px}
+.login h2{color:var(--azul);margin:6px 0}
+.login.lr{border-top:6px solid var(--azul)}
+.login.lp{border-top:6px solid #c2410c;background:#fffaf5}
+.modos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.modo{border-radius:10px;padding:12px 6px;font-size:15px;cursor:pointer;border:2px solid;background:#fff}
+.modo small{display:block;font-size:11px;font-weight:400;margin-top:3px}
+.modo.real{border-color:var(--azul);color:var(--azul)}
+.modo.prueba{border-color:#c2410c;color:#c2410c}
+.modo.real.on{background:var(--azul);color:#fff}
+.modo.prueba.on{background:#c2410c;color:#fff}
+.login.lp .entrar{background:#c2410c}
+.login input#codigo{-webkit-text-security:disc}
 .sync{font-size:12px;padding:3px 8px;border-radius:12px;background:rgba(255,255,255,.15);white-space:nowrap}
 .sync.pend{background:#f59e0b;color:#111}
 .sync.off{background:#dc2626}
@@ -79,7 +95,7 @@ table.t{width:100%;border-collapse:collapse;font-size:13px}
 table.t a{white-space:nowrap}
 table.t td,table.t th{padding:6px 4px;word-break:break-word;border-bottom:1px solid #f1f1f1;text-align:left;vertical-align:top}
 .login{max-width:360px;margin:12vh auto;text-align:center}
-.login input{text-align:center;font-size:26px;letter-spacing:5px}
+.login input{text-align:center;font-size:24px;letter-spacing:6px}
 h2.niv{font-size:14px;margin:14px 0 6px;display:flex;justify-content:space-between;color:var(--azul)}
 iframe{width:100%;height:60vh;border:1px solid var(--borde);border-radius:8px}
 </style>
@@ -93,20 +109,16 @@ iframe{width:100%;height:60vh;border:1px solid var(--borde);border-radius:8px}
    CONFIGURACIÓN: pegar aquí la URL de la aplicación web de Apps Script
    ========================================================= */
 const API_URL_REAL = 'https://script.google.com/macros/s/AKfycbyuj_DauBbE9_hW0l67MotTXK-MVPGvp2h0d2YVbat6My_EhWnzHOEtv30gnJ45xtLTQg/exec';
-// Entorno de prueba: copia del Sheet con MODO=PRUEBA. Se abre con la dirección de la app + ?prueba
+// Entorno de prueba: copia del Sheet con MODO=PRUEBA. Se elige en la pantalla de entrada (o con ?prueba).
 const API_URL_PRUEBA = 'https://script.google.com/macros/s/AKfycbze99vo9s-nQHHfzNFM9e8MAWeiU0vonyMGYOw2gmvcwO28h8oS3iYySkz1Tvlz0zlF/exec';
-const PRUEBA = new URLSearchParams(location.search).has('prueba');
-const API_URL = PRUEBA ? API_URL_PRUEBA : API_URL_REAL;
+let PRUEBA = false, API_URL = API_URL_REAL, LS = {};
 
 const PCTS = [0, 25, 50, 75, 100];
-const PREF = PRUEBA ? 'hgi_prueba_' : 'hgi_obra_'; // la prueba guarda en el teléfono por separado
-const LS = { cod: PREF + 'codigo', cache: PREF + 'cache', cola: PREF + 'cola', err: PREF + 'errores' };
 const ROL_TXT = { admin_general: 'Administrador General', admin: 'Administrador', usuario: 'Usuario', lector: 'Lector' };
 const REP_TXT = { resumen: 'Resumen corto', completo: 'Completo', detallado: 'Detallado por piso y área', ninguno: 'No recibe' };
 
 const S = {
-  codigo: localStorage.getItem(LS.cod) || '',
-  datos: null, est: {}, cola: JSON.parse(localStorage.getItem(LS.cola) || '[]'), errores: JSON.parse(localStorage.getItem(LS.err) || '[]'),
+  codigo: '', datos: null, est: {}, cola: [], errores: [],
   vista: 'anotar', online: navigator.onLine, sincronizando: false,
   // Anotar
   modo: 'HAB', partida: '', pct: null, obs: false, nota: '', sel: new Set(), nivel: 2,
@@ -185,12 +197,43 @@ function tagEntrega(a, p) {
   return `<span class="tag">entrega ${fCorta(e.vig)}</span>`;
 }
 
-/* ---------------- arranque / sesión ---------------- */
-async function iniciar() {
+/* ---------------- modo real / prueba ---------------- */
+// Cada modo usa su propio servidor y guarda su sesión y su cola en el teléfono por separado.
+function setModo(m) {
+  PRUEBA = m === 'prueba';
+  API_URL = PRUEBA ? API_URL_PRUEBA : API_URL_REAL;
+  const pref = PRUEBA ? 'hgi_prueba_' : 'hgi_obra_';
+  LS = { cod: pref + 'codigo', cache: pref + 'cache', cola: pref + 'cola', err: pref + 'errores' };
+  localStorage.setItem('hgi_modo', PRUEBA ? 'prueba' : 'real');
+  document.body.classList.toggle('prueba', PRUEBA);
+  S.codigo = localStorage.getItem(LS.cod) || '';
+  S.cola = JSON.parse(localStorage.getItem(LS.cola) || '[]');
+  S.errores = JSON.parse(localStorage.getItem(LS.err) || '[]');
+  S.datos = null; S.cRes = null; S.sel.clear();
   const cache = localStorage.getItem(LS.cache);
   if (S.codigo && cache) { try { aplicarDatos(JSON.parse(cache)); } catch (e) { } }
+}
+async function elegirModo(m) {
+  setModo(m); render();
+  if (S.codigo) await refrescar();
+}
+async function cambiarDeModo(m) { if (salir()) await elegirModo(m); }
+
+/* ---------------- reloj del encabezado ---------------- */
+const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+function relojTxt() {
+  const d = new Date(), f = ymd(d), p = f.split('-');
+  const dia = DIAS[new Date(f + 'T12:00:00Z').getUTCDay()];
+  const h = d.toLocaleTimeString('es-DO', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Santo_Domingo' });
+  return `${dia} ${+p[2]}-${MES[+p[1] - 1]}-${p[0]} · ${h}`;
+}
+
+/* ---------------- arranque / sesión ---------------- */
+async function iniciar() {
+  setModo(new URLSearchParams(location.search).has('prueba') ? 'prueba' : (localStorage.getItem('hgi_modo') || 'real'));
   render();
   if (S.codigo) await refrescar();
+  setInterval(() => { const r = $('#reloj'); if (r) r.textContent = relojTxt(); }, 10000);
   setInterval(sincronizar, 30000);
   window.addEventListener('online', () => { S.online = true; sincronizar(); render(); });
   window.addEventListener('offline', () => { S.online = false; render(); });
@@ -204,9 +247,10 @@ async function entrar() {
   catch (e) { S.codigo = ''; toast(e.servidor ? e.message : 'Sin conexión. Para entrar la primera vez necesitas señal.'); }
 }
 function salir() {
-  if (S.cola.length && !confirm('Hay ' + S.cola.length + ' anotaciones sin enviar. Si sales se pierden. ¿Salir igual?')) return;
+  if (S.cola.length && !confirm('Hay ' + S.cola.length + ' anotaciones sin enviar. Si sales se pierden. ¿Salir igual?')) return false;
   localStorage.removeItem(LS.cod); localStorage.removeItem(LS.cache); localStorage.removeItem(LS.cola);
   S.codigo = ''; S.datos = null; S.cola = []; render();
+  return true;
 }
 async function refrescar(lanzar) {
   try {
@@ -249,9 +293,19 @@ async function sincronizar(silencioso) {
 function render() {
   const app = $('#app');
   if (!S.codigo || !S.datos) {
-    app.innerHTML = `<div class="login card"><h2 style="color:var(--azul)">HGI · Avance de Obra</h2>${PRUEBA ? '<p class="franja" style="border-radius:8px"><b>ENTORNO DE PRUEBA</b>: practica libremente, nada cuenta.</p>' : ''}<p class="muted">Hilton Garden Inn City Place, Punta Cana</p>
-      <label>Código de acceso</label><input id="codigo" maxlength="12" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase" onkeydown="if(event.key==='Enter')entrar()">
-      <p><button class="btn pri" style="width:100%" onclick="entrar()">Entrar</button></p></div>`;
+    app.innerHTML = `<div class="login card ${PRUEBA ? 'lp' : 'lr'}">
+      <img src="logo-color.png" alt="Hilton Garden Inn Punta Cana" class="logoLogin">
+      <h2>Avance de Obra</h2>
+      <p class="muted" style="margin-top:-6px">${relojTxt()}</p>
+      <label style="text-align:left">¿A dónde quieres entrar?</label>
+      <div class="modos">
+        <button class="modo real ${PRUEBA ? '' : 'on'}" onclick="elegirModo('real')"><b>Aplicación real</b><small>Datos oficiales de la obra</small></button>
+        <button class="modo prueba ${PRUEBA ? 'on' : ''}" onclick="elegirModo('prueba')"><b>Modo prueba</b><small>Para practicar; nada cuenta</small></button>
+      </div>
+      ${PRUEBA ? '<div class="franja" style="border-radius:8px;margin-top:10px"><b>Estás entrando al MODO PRUEBA</b></div>' : ''}
+      <label style="text-align:left">Código de acceso</label>
+      <input id="codigo" type="password" maxlength="12" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter')entrar()">
+      <p><button class="btn pri entrar" style="width:100%" onclick="entrar()">${PRUEBA ? 'Entrar al modo prueba' : 'Entrar a la aplicación real'}</button></p></div>`;
     return;
   }
   const u = S.datos.usuario;
@@ -262,9 +316,11 @@ function render() {
   const tabs = [['anotar', '✎', 'Anotar'], ['avance', '▦', 'Avance'], ['cambios', '↻', 'Cambios']];
   if (esAdmin()) tabs.push(['admin', '⚙', 'Admin']);
   if (!puedeEscribir() && S.vista === 'anotar') S.vista = 'avance';
-  app.innerHTML = `<header><h1>HGI · Avance de Obra${PRUEBA ? ' · PRUEBA' : ''}<br><small>${esc(u.nombre)} · ${ROL_TXT[u.rol]}</small></h1>${sync}
-    <button class="btn peq" onclick="salir()" title="Salir">Salir</button></header>
-    ${PRUEBA ? '<div class="franja"><b>ENTORNO DE PRUEBA</b>: nada de lo que anotes aquí cuenta ni sale en los correos. <a href="./">Ir a la app real</a></div>' : ''}
+  app.innerHTML = `<header>
+      <div class="hfila"><img src="logo-blanco.png" alt="Hilton Garden Inn Punta Cana" class="logoH"><div class="htit">Avance de Obra${PRUEBA ? '<span class="chip">MODO PRUEBA</span>' : ''}</div>${sync}<button class="btn peq" onclick="salir()" title="Salir">Salir</button></div>
+      <div class="hinfo"><span>👤 ${esc(u.nombre)} · ${ROL_TXT[u.rol]}</span><span id="reloj">${relojTxt()}</span></div>
+    </header>
+    ${PRUEBA ? '<div class="franja"><b>ESTÁS EN MODO PRUEBA</b>: nada de lo que anotes aquí cuenta ni sale en los correos. <a href="#" onclick="cambiarDeModo(\'real\');return false">Ir a la aplicación real</a></div>' : ''}
     <main id="main"></main>
     <nav>${tabs.filter(t => t[0] !== 'anotar' || puedeEscribir()).map(t => `<button class="${S.vista === t[0] ? 'on' : ''}" onclick="ir('${t[0]}')"><b>${t[1]}</b>${t[2]}</button>`).join('')}</nav>`;
   ({ anotar: vAnotar, avance: vAvance, cambios: vCambios, admin: vAdmin })[S.vista]();
@@ -622,7 +678,6 @@ async function reiniciarPrueba() {
 async function verPreview() { try { S.preview = (await api('reporte_preview', { formato: $('#rFmt').value })).html; render(); } catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); } }
 async function probarCorreo() { try { const r = await api('reporte_prueba', { formato: $('#rFmt').value }); toast('Prueba enviada a ' + r.enviado_a); } catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); } }
 
-if (PRUEBA) document.body.classList.add('prueba');
 iniciar();
 </script>
 </body>
