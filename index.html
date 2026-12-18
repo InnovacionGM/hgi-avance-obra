@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f3b5f">
+<title>HGI · Avance de Obra</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root{--azul:#0f3b5f;--azul2:#1d5c8c;--gris:#6b7280;--borde:#e5e7eb;--fondo:#f5f6f8;--rojo:#b91c1c;--verde:#15803d;--ambar:#b45309}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--fondo);color:#111827;font-size:15px}
+header{position:sticky;top:0;z-index:20;background:var(--azul);color:#fff;padding:10px 14px calc(10px);display:flex;align-items:center;gap:10px}
+header h1{font-size:16px;margin:0;flex:1}
+header small{opacity:.8;font-size:12px}
+.sync{font-size:12px;padding:3px 8px;border-radius:12px;background:rgba(255,255,255,.15);white-space:nowrap}
+.sync.pend{background:#f59e0b;color:#111}
+.sync.off{background:#dc2626}
+main{padding:12px 12px 90px;max-width:900px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--borde);display:flex;z-index:20;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:10px 4px 12px;font-size:12px;color:var(--gris)}
+nav button b{display:block;font-size:20px;line-height:1.1}
+nav button.on{color:var(--azul);font-weight:600}
+.card{background:#fff;border:1px solid var(--borde);border-radius:10px;padding:12px;margin-bottom:12px}
+.card h3{margin:0 0 8px;font-size:15px;color:var(--azul)}
+label{font-size:13px;color:var(--gris);display:block;margin:8px 0 4px}
+select,input,textarea{width:100%;font-size:16px;padding:10px;border:1px solid #d1d5db;border-radius:8px;background:#fff;font-family:inherit}
+textarea{min-height:64px}
+.btn{border:0;border-radius:8px;padding:11px 14px;font-size:15px;background:#e5e7eb;color:#111;cursor:pointer}
+.btn.pri{background:var(--azul);color:#fff;font-weight:600}
+.btn.peq{padding:6px 10px;font-size:13px}
+.btn.rojo{background:#fee2e2;color:var(--rojo)}
+.btn:disabled{opacity:.5}
+.fila{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fila>*{flex:1}
+.seg{display:flex;background:#e5e7eb;border-radius:9px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:none;padding:9px 6px;border-radius:7px;font-size:14px}
+.seg button.on{background:#fff;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.pcts{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.pcts button{border:2px solid #d1d5db;background:#fff;border-radius:8px;padding:12px 0;font-size:16px;font-weight:600}
+.pcts button.on{border-color:var(--azul);background:var(--azul);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:6px}
+.hab{border:2px solid transparent;border-radius:8px;padding:6px 2px;text-align:center;font-weight:600;font-size:14px;background:#eef0f3;cursor:pointer;position:relative;user-select:none}
+.hab small{display:block;font-weight:400;font-size:11px;color:#374151}
+.hab.sel{border-color:var(--azul);box-shadow:0 0 0 2px var(--azul) inset}
+.hab.obs::after{content:"";position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:#dc2626}
+.c0{background:#eef0f3}.c1{background:#fde68a}.c2{background:#fcd34d}.c3{background:#93c5fd}.c4{background:#86efac}
+.area{display:flex;align-items:center;gap:8px;padding:9px 6px;border-bottom:1px solid #f1f1f1;cursor:pointer}
+.area.sel{background:#e0ecf7}
+.area .nom{flex:1;font-size:14px}
+.area .nom small{display:block;color:var(--gris);font-size:12px}
+.chk{width:22px;height:22px;border:2px solid #9ca3af;border-radius:5px;flex:none;display:flex;align-items:center;justify-content:center;font-size:14px}
+.area.sel .chk{background:var(--azul);border-color:var(--azul);color:#fff}
+.barra{width:80px;height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden;flex:none}
+.barra i{display:block;height:100%}
+.pct{width:40px;text-align:right;font-weight:600;font-size:13px;flex:none}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.kpi{background:#fff;border:1px solid var(--borde);border-radius:10px;padding:10px;text-align:center}
+.kpi div{font-size:24px;font-weight:700;color:var(--azul)}
+.kpi span{font-size:12px;color:var(--gris)}
+.tag{display:inline-block;font-size:11px;padding:2px 6px;border-radius:10px;background:#e5e7eb;color:#374151;white-space:nowrap}
+.tag.rojo{background:#fee2e2;color:var(--rojo)}.tag.ambar{background:#fef3c7;color:var(--ambar)}.tag.verde{background:#dcfce7;color:var(--verde)}
+.muted{color:var(--gris);font-size:13px}
+.resumen{background:#eef5fb;border-radius:8px;padding:10px;font-size:14px;margin:10px 0}
+.tl{border-left:3px solid var(--borde);margin-left:6px;padding-left:10px}
+.tl div{margin-bottom:10px;font-size:14px}
+.tl .anu{text-decoration:line-through;color:#9ca3af}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:none;align-items:flex-end;justify-content:center}
+#modal.on{display:flex}
+#modal .hoja{background:#fff;width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:14px 14px 0 0;padding:14px 14px 30px}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:60;display:none;max-width:90vw;text-align:center}
+.leyenda{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--gris);margin:6px 0}
+.leyenda i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:middle;margin-right:3px}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t a{white-space:nowrap}
+table.t td,table.t th{padding:6px 4px;word-break:break-word;border-bottom:1px solid #f1f1f1;text-align:left;vertical-align:top}
+.login{max-width:360px;margin:12vh auto;text-align:center}
+.login input{text-align:center;font-size:26px;letter-spacing:5px}
+h2.niv{font-size:14px;margin:14px 0 6px;display:flex;justify-content:space-between;color:var(--azul)}
+iframe{width:100%;height:60vh;border:1px solid var(--borde);border-radius:8px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal" onclick="if(event.target===this)cerrarModal()"><div class="hoja" id="modalHoja"></div></div>
+<div id="toast"></div>
+<script>
+/* =========================================================
+   CONFIGURACIÓN: pegar aquí la URL de la aplicación web de Apps Script
+   ========================================================= */
+const API_URL = 'PEGAR_AQUI_URL_DE_LA_WEB_APP';
+
+const PCTS = [0, 25, 50, 75, 100];
+const LS = { cod: 'hgi_obra_codigo', cache: 'hgi_obra_cache', cola: 'hgi_obra_cola', err: 'hgi_obra_errores' };
+const ROL_TXT = { admin_general: 'Administrador General', admin: 'Administrador', usuario: 'Usuario', lector: 'Lector' };
+const REP_TXT = { resumen: 'Resumen corto', completo: 'Completo', detallado: 'Detallado por piso y área', ninguno: 'No recibe' };
+
+const S = {
+  codigo: localStorage.getItem(LS.cod) || '',
+  datos: null, est: {}, cola: JSON.parse(localStorage.getItem(LS.cola) || '[]'), errores: JSON.parse(localStorage.getItem(LS.err) || '[]'),
+  vista: 'anotar', online: navigator.onLine, sincronizando: false,
+  // Anotar
+  modo: 'HAB', partida: '', pct: null, obs: false, nota: '', sel: new Set(), nivel: 2,
+  // Avance
+  fPartida: '', avModo: 'HAB',
+  // Cambios
+  cDesde: '', cHasta: '', cRes: null,
+  // Admin
+  adm: 'usuarios', edUsuario: null, edPartida: null, codigoMostrado: null, preview: ''
+};
+
+/* ---------------- utilidades ---------------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ymd = d => { const x = new Date(new Date(d).getTime() - 4 * 3600e3); return x.toISOString().slice(0, 10); }; // hora RD (UTC-4)
+const hoy = () => ymd(new Date());
+const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const fCorta = s => { if (!s) return '—'; const p = s.split('-'); return +p[2] + '-' + MES[+p[1] - 1]; };
+const fHora = iso => { const d = new Date(iso); return fCorta(ymd(d)) + ' ' + d.toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Santo_Domingo' }); };
+const dias = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const clase = p => p >= 100 ? 'c4' : p >= 75 ? 'c3' : p >= 50 ? 'c2' : p > 0 ? 'c1' : 'c0';
+const color = p => p >= 100 ? '#16a34a' : p >= 75 ? '#3b82f6' : p >= 50 ? '#f59e0b' : p > 0 ? '#fbbf24' : '#d1d5db';
+const barra = p => `<span class="barra"><i style="width:${Math.min(100, p)}%;background:${color(p)}"></i></span><span class="pct">${Math.round(p)}%</span>`;
+function toast(m, ms = 2600) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', ms); }
+const esAdmin = () => ['admin', 'admin_general'].includes(S.datos?.usuario?.rol);
+const puedeEscribir = () => S.datos?.usuario?.rol !== 'lector';
+
+/* ---------------- API ---------------- */
+async function api(accion, extra = {}) {
+  const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ accion, codigo: S.codigo, ...extra }) });
+  const j = await r.json();
+  if (!j.ok) { const e = new Error(j.error || 'Error del servidor'); e.servidor = true; throw e; }
+  return j;
+}
+
+/* ---------------- datos y estado local ---------------- */
+function aplicarDatos(d) {
+  S.datos = d;
+  S.ubiMap = {}; d.ubicaciones.forEach(u => S.ubiMap[u.id] = u);
+  S.parMap = {}; d.partidas.forEach(p => S.parMap[p.id] = p);
+  S.est = {};
+  d.estado.forEach(([u, p, pct, obs, ts, us]) => S.est[u + '|' + p] = { pct, obs: !!obs, ts, usuario: us });
+  // La cola pendiente se aplica encima para que el usuario vea lo que anotó sin señal
+  S.cola.forEach(aplicarItemLocal);
+  const niveles = habs().map(h => h.nivel);
+  if (niveles.length && !niveles.includes(S.nivel)) S.nivel = niveles[0];
+}
+function aplicarItemLocal(it) {
+  const k = it.ubicacion_id + '|' + it.partida_id;
+  const prev = S.est[k] || { pct: 0 };
+  S.est[k] = { pct: it.pct === null ? prev.pct : it.pct, obs: !!it.obs, ts: it.ts_cliente, usuario: S.datos?.usuario?.nombre, pendiente: true };
+}
+const habs = () => S.datos.ubicaciones.filter(u => u.tipo === 'HAB' && u.activa);
+const areas = () => S.datos.ubicaciones.filter(u => u.tipo === 'AREA' && u.activa);
+const partidasDe = tipo => S.datos.partidas.filter(p => p.activa && (p.aplica === 'AMBAS' || p.aplica === tipo));
+function pctUb(ub, pid) {
+  if (pid) { const e = S.est[ub.id + '|' + pid]; return e ? e.pct : 0; }
+  const ps = partidasDe(ub.tipo); if (!ps.length) return 0;
+  return ps.reduce((s, p) => s + (S.est[ub.id + '|' + p.id]?.pct || 0), 0) / ps.length;
+}
+const prom = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+function tieneObs(ub, pid) { return (pid ? [pid] : partidasDe(ub.tipo).map(p => p.id)).some(p => S.est[ub.id + '|' + p]?.obs); }
+function infoEntrega(a) {
+  const orig = a.entrega_original, vig = a.entrega_vigente || orig, rec = a.recibida, ref = rec || hoy();
+  return { orig, vig, rec, faltan: vig ? dias(hoy(), vig) : null, atrasoOrig: orig ? Math.max(0, dias(orig, ref)) : null, reprog: (S.datos.entregas || []).filter(e => e.ubicacion_id === a.id && e.evento === 'REPROGRAMADA').length };
+}
+function tagEntrega(a, p) {
+  const e = infoEntrega(a);
+  if (e.rec) return `<span class="tag verde">recibida ${fCorta(e.rec)}${e.atrasoOrig ? ' · ' + e.atrasoOrig + ' d tarde' : ''}</span>`;
+  if (e.faltan === null) return '<span class="tag">sin fecha</span>';
+  if (p >= 100) return `<span class="tag verde">100% · entrega ${fCorta(e.vig)}</span>`;
+  if (e.faltan < 0) return `<span class="tag rojo">vencida ${-e.faltan} d (${fCorta(e.vig)})</span>`;
+  if (e.faltan <= 7) return `<span class="tag ambar">faltan ${e.faltan} d (${fCorta(e.vig)})</span>`;
+  return `<span class="tag">entrega ${fCorta(e.vig)}</span>`;
+}
+
+/* ---------------- arranque / sesión ---------------- */
+async function iniciar() {
+  const cache = localStorage.getItem(LS.cache);
+  if (S.codigo && cache) { try { aplicarDatos(JSON.parse(cache)); } catch (e) { } }
+  render();
+  if (S.codigo) await refrescar();
+  setInterval(sincronizar, 30000);
+  window.addEventListener('online', () => { S.online = true; sincronizar(); render(); });
+  window.addEventListener('offline', () => { S.online = false; render(); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+}
+async function entrar() {
+  const c = $('#codigo').value.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,12}$/.test(c)) return toast('Escribe tu código de acceso');
+  S.codigo = c;
+  try { await refrescar(true); localStorage.setItem(LS.cod, c); }
+  catch (e) { S.codigo = ''; toast(e.servidor ? e.message : 'Sin conexión. Para entrar la primera vez necesitas señal.'); }
+}
+function salir() {
+  if (S.cola.length && !confirm('Hay ' + S.cola.length + ' anotaciones sin enviar. Si sales se pierden. ¿Salir igual?')) return;
+  localStorage.removeItem(LS.cod); localStorage.removeItem(LS.cache); localStorage.removeItem(LS.cola);
+  S.codigo = ''; S.datos = null; S.cola = []; render();
+}
+async function refrescar(lanzar) {
+  try {
+    if (S.cola.length) await sincronizar(true);
+    const d = await api('bootstrap');
+    localStorage.setItem(LS.cache, JSON.stringify(d));
+    aplicarDatos(d); S.online = true; render();
+  } catch (e) {
+    if (e.servidor && /Código no válido/.test(e.message)) { S.codigo = ''; localStorage.removeItem(LS.cod); render(); }
+    if (lanzar) throw e;
+    S.online = navigator.onLine && !(e instanceof TypeError) ? S.online : false; render();
+  }
+}
+
+/* ---------------- cola sin conexión ---------------- */
+function guardarCola() { localStorage.setItem(LS.cola, JSON.stringify(S.cola)); localStorage.setItem(LS.err, JSON.stringify(S.errores)); }
+async function sincronizar(silencioso) {
+  if (S.sincronizando || !S.cola.length || !S.codigo) return;
+  S.sincronizando = true; render();
+  try {
+    while (S.cola.length) {
+      const lote = S.cola.slice(0, 150);
+      try { await api('registrar', { items: lote }); }
+      catch (e) {
+        if (!e.servidor) throw e;
+        // El servidor rechazó el lote: se aparta para revisión y no bloquea lo demás
+        S.errores.push({ error: e.message, items: lote, ts: new Date().toISOString() });
+        toast('Una anotación fue rechazada: ' + e.message, 5000);
+      }
+      const ids = new Set(lote.map(x => x.client_id));
+      S.cola = S.cola.filter(x => !ids.has(x.client_id)); guardarCola();
+    }
+    S.online = true;
+    if (!silencioso) { const d = await api('bootstrap'); localStorage.setItem(LS.cache, JSON.stringify(d)); aplicarDatos(d); }
+  } catch (e) { S.online = false; }
+  S.sincronizando = false; render();
+}
+
+/* ---------------- render general ---------------- */
+function render() {
+  const app = $('#app');
+  if (!S.codigo || !S.datos) {
+    app.innerHTML = `<div class="login card"><h2 style="color:var(--azul)">HGI · Avance de Obra</h2><p class="muted">Hilton Garden Inn City Place, Punta Cana</p>
+      <label>Código de acceso</label><input id="codigo" maxlength="12" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase" onkeydown="if(event.key==='Enter')entrar()">
+      <p><button class="btn pri" style="width:100%" onclick="entrar()">Entrar</button></p></div>`;
+    return;
+  }
+  const u = S.datos.usuario;
+  let sync = '<span class="sync">Al día</span>';
+  if (S.sincronizando) sync = '<span class="sync pend">Enviando…</span>';
+  else if (S.cola.length) sync = `<span class="sync ${S.online ? 'pend' : 'off'}">${S.cola.length} sin enviar</span>`;
+  else if (!S.online) sync = '<span class="sync off">Sin señal</span>';
+  const tabs = [['anotar', '✎', 'Anotar'], ['avance', '▦', 'Avance'], ['cambios', '↻', 'Cambios']];
+  if (esAdmin()) tabs.push(['admin', '⚙', 'Admin']);
+  if (!puedeEscribir() && S.vista === 'anotar') S.vista = 'avance';
+  app.innerHTML = `<header><h1>HGI · Avance de Obra<br><small>${esc(u.nombre)} · ${ROL_TXT[u.rol]}</small></h1>${sync}
+    <button class="btn peq" onclick="salir()" title="Salir">Salir</button></header>
+    <main id="main"></main>
+    <nav>${tabs.filter(t => t[0] !== 'anotar' || puedeEscribir()).map(t => `<button class="${S.vista === t[0] ? 'on' : ''}" onclick="ir('${t[0]}')"><b>${t[1]}</b>${t[2]}</button>`).join('')}</nav>`;
+  ({ anotar: vAnotar, avance: vAvance, cambios: vCambios, admin: vAdmin })[S.vista]();
+}
+function ir(v) { S.vista = v; render(); window.scrollTo(0, 0); }
+
+/* ---------------- ANOTAR ---------------- */
+function vAnotar() {
+  const ps = partidasDe(S.modo);
+  if (!ps.find(p => p.id === S.partida)) S.partida = ps[0]?.id || '';
+  const seleccion = [...S.sel].map(id => S.ubiMap[id]).filter(Boolean);
+  let selector = '';
+  if (S.modo === 'HAB') {
+    const niveles = [...new Set(habs().map(h => h.nivel))].sort();
+    const delNivel = habs().filter(h => h.nivel === S.nivel);
+    selector = `<div class="seg" style="margin-bottom:8px">${niveles.map(n => `<button class="${n === S.nivel ? 'on' : ''}" onclick="S.nivel=${n};render()">Nivel ${n}</button>`).join('')}</div>
+      <div class="fila" style="margin-bottom:8px"><input id="rango" placeholder="Rango: 304-306, 310" onkeydown="if(event.key==='Enter')agregarRango()"><button class="btn" style="flex:none" onclick="agregarRango()">Agregar</button></div>
+      <div class="fila" style="margin-bottom:8px"><button class="btn peq" onclick="todoNivel()">Todo el nivel ${S.nivel}</button><button class="btn peq" onclick="S.sel.clear();render()">Limpiar selección</button></div>
+      <div class="grid">${delNivel.map(h => { const p = pctUb(h, S.partida); return `<div class="hab ${clase(p)} ${S.sel.has(h.id) ? 'sel' : ''} ${tieneObs(h, S.partida) ? 'obs' : ''}" onclick="toggleSel('${h.id}')">${esc(h.nombre)}<small>${p}%</small></div>`; }).join('')}</div>`;
+  } else {
+    const zonas = {}; areas().forEach(a => (zonas[a.zona] = zonas[a.zona] || []).push(a));
+    selector = Object.keys(zonas).map(z => `<h2 class="niv">${esc(z)}</h2>` + zonas[z].map(a => { const p = pctUb(a, S.partida); return `<div class="area ${S.sel.has(a.id) ? 'sel' : ''}" onclick="toggleSel('${a.id}')"><span class="chk">${S.sel.has(a.id) ? '✓' : ''}</span><span class="nom">${esc(a.nombre)}</span>${barra(p)}</div>`; }).join('')).join('');
+  }
+  const pctTxt = S.pct === null ? 'una nota (sin cambiar el %)' : S.pct + '%';
+  const nombres = seleccion.map(x => x.nombre);
+  const bajan = seleccion.filter(x => S.pct !== null && pctUb(x, S.partida) > S.pct).map(x => x.nombre);
+  $('#main').innerHTML = `
+    <div class="card">
+      <div class="seg">${[['HAB', 'Habitaciones'], ['AREA', 'Áreas comunes']].map(m => `<button class="${S.modo === m[0] ? 'on' : ''}" onclick="cambiarModo('${m[0]}')">${m[1]}</button>`).join('')}</div>
+      <label>1 · Partida</label>
+      <select onchange="S.partida=this.value;render()">${ps.map(p => `<option value="${p.id}" ${p.id === S.partida ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select>
+      <label>2 · Avance</label>
+      <div class="pcts">${PCTS.map(p => `<button class="${S.pct === p ? 'on' : ''}" onclick="S.pct=${p};render()">${p}</button>`).join('')}<button class="${S.pct === null ? 'on' : ''}" style="font-size:12px" onclick="S.pct=null;render()">Solo nota</button></div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:10px;color:#111"><input type="checkbox" style="width:22px;height:22px" ${S.obs ? 'checked' : ''} onchange="S.obs=this.checked;render()"> Con observación / bloqueado</label>
+    </div>
+    <div class="card"><h3>3 · ${S.modo === 'HAB' ? 'Habitaciones' : 'Áreas'} <span class="muted">(${S.sel.size} seleccionadas)</span></h3>
+      <div class="leyenda"><span><i class="c0"></i>0%</span><span><i class="c1"></i>25</span><span><i class="c2"></i>50</span><span><i class="c3"></i>75</span><span><i class="c4"></i>100</span><span><i style="background:#dc2626;border-radius:50%"></i>observación</span></div>
+      ${selector}</div>
+    <div class="card">
+      <label>4 · Nota ${S.obs || S.pct === null ? '(obligatoria)' : '(opcional)'}</label>
+      <textarea id="nota" placeholder="Ej.: instalando ductos, falta material de extracción" oninput="S.nota=this.value">${esc(S.nota)}</textarea>
+      <div class="resumen">${S.sel.size ? `Se registrará <b>${pctTxt}</b> de <b>${esc(S.parMap[S.partida]?.nombre || '')}</b> en <b>${S.sel.size}</b>: ${esc(nombres.slice(0, 30).join(', '))}${nombres.length > 30 ? '…' : ''}` : 'Elige avance y al menos una ubicación.'}
+        ${bajan.length ? `<br><span style="color:var(--ambar)">Atención: baja el avance registrado en ${esc(bajan.join(', '))}.</span>` : ''}</div>
+      <button class="btn pri" style="width:100%" onclick="guardar()" ${S.sel.size && (S.pct !== null || S.obs || S.nota.trim()) ? '' : 'disabled'}>Guardar anotación</button>
+      ${S.errores.length ? `<p class="muted" style="color:var(--rojo)">${S.errores.length} lote(s) rechazados por el servidor. <a href="#" onclick="verErrores();return false">Ver</a></p>` : ''}
+    </div>`;
+}
+function cambiarModo(m) { S.modo = m; S.sel.clear(); S.partida = ''; render(); }
+function toggleSel(id) { S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); render(); }
+function todoNivel() { habs().filter(h => h.nivel === S.nivel).forEach(h => S.sel.add(h.id)); render(); }
+function parsearRango(txt) {
+  const out = [], malos = [];
+  txt.split(/[,;\s]+/).filter(Boolean).forEach(tok => {
+    const m = tok.match(/^(\d{3})(?:-(\d{3}))?$/);
+    if (!m) return malos.push(tok);
+    let a = +m[1], b = m[2] ? +m[2] : a; if (b < a) [a, b] = [b, a];
+    for (let n = a; n <= b; n++) { const h = S.ubiMap['H' + n]; h && h.activa ? out.push(h.id) : (!m[2] && malos.push(tok)); }
+  });
+  return { out, malos };
+}
+function agregarRango() {
+  const { out, malos } = parsearRango($('#rango').value);
+  out.forEach(id => S.sel.add(id));
+  if (out.length) { const n = S.ubiMap[out[0]].nivel; S.nivel = n; }
+  render();
+  toast(out.length + ' habitaciones agregadas' + (malos.length ? '. No reconocidas: ' + malos.join(', ') : ''));
+}
+function guardar() {
+  if ((S.obs || S.pct === null) && !S.nota.trim()) return toast('Escribe una nota');
+  const lote = uid(), ts = new Date().toISOString();
+  const items = [...S.sel].map(id => ({ client_id: uid() + id, ubicacion_id: id, partida_id: S.partida, pct: S.pct, obs: S.obs, nota: S.nota.trim(), lote_id: lote, ts_cliente: ts }));
+  items.forEach(it => { S.cola.push(it); aplicarItemLocal(it); });
+  guardarCola();
+  toast(`Guardado: ${items.length} ${S.modo === 'HAB' ? (items.length === 1 ? 'habitación' : 'habitaciones') : (items.length === 1 ? 'área' : 'áreas')}${navigator.onLine ? '' : ' (se enviará al tener señal)'}`);
+  S.sel.clear(); S.nota = ''; S.obs = false;
+  render(); sincronizar();
+}
+function verErrores() {
+  abrirModal(`<h3>Anotaciones rechazadas</h3>${S.errores.map(e => `<div class="card"><b>${esc(e.error)}</b><br><span class="muted">${e.items.length} registros · ${fHora(e.ts)}</span></div>`).join('')}
+    <button class="btn" onclick="S.errores=[];guardarCola();cerrarModal();render()">Descartar</button>`);
+}
+
+/* ---------------- AVANCE ---------------- */
+function vAvance() {
+  const H = habs(), A = areas();
+  const ph = H.map(h => pctUb(h)), pa = A.map(a => pctUb(a));
+  const psF = partidasDe(S.avModo);
+  if (S.fPartida && !psF.find(p => p.id === S.fPartida)) S.fPartida = '';
+  let cuerpo = '';
+  if (S.avModo === 'HAB') {
+    const niveles = [...new Set(H.map(h => h.nivel))].sort();
+    cuerpo = niveles.map(n => {
+      const hs = H.filter(h => h.nivel === n), vals = hs.map(h => pctUb(h, S.fPartida));
+      const term = vals.filter(v => v >= 100).length;
+      return `<h2 class="niv"><span>Nivel ${n}</span><span>${Math.round(prom(vals))}% · ${term}/${hs.length} al 100%</span></h2>
+        <div class="grid">${hs.map((h, i) => `<div class="hab ${clase(vals[i])} ${tieneObs(h, S.fPartida) ? 'obs' : ''}" onclick="ficha('${h.id}')">${esc(h.nombre)}<small>${Math.round(vals[i])}%</small></div>`).join('')}</div>`;
+    }).join('');
+  } else {
+    const zonas = {}; A.forEach(a => (zonas[a.zona] = zonas[a.zona] || []).push(a));
+    cuerpo = Object.keys(zonas).map(z => {
+      const vals = zonas[z].map(a => pctUb(a, S.fPartida));
+      return `<h2 class="niv"><span>${esc(z)}</span><span>${Math.round(prom(vals))}%</span></h2>` +
+        zonas[z].map((a, i) => `<div class="area" onclick="ficha('${a.id}')"><span class="nom">${esc(a.nombre)}${tieneObs(a, S.fPartida) ? ' <span class="tag rojo">obs.</span>' : ''}<small>${tagEntrega(a, pctUb(a))}</small></span>${barra(vals[i])}</div>`).join('');
+    }).join('');
+  }
+  $('#main').innerHTML = `
+    <div class="kpis"><div class="kpi"><div>${Math.round(prom(ph))}%</div><span>Habitaciones</span></div><div class="kpi"><div>${Math.round(prom(pa))}%</div><span>Áreas comunes</span></div><div class="kpi"><div>${Math.round(prom(ph.concat(pa)))}%</div><span>Obra total</span></div></div>
+    <div class="card">
+      <div class="seg">${[['HAB', 'Habitaciones'], ['AREA', 'Áreas comunes']].map(m => `<button class="${S.avModo === m[0] ? 'on' : ''}" onclick="S.avModo='${m[0]}';S.fPartida='';render()">${m[1]}</button>`).join('')}</div>
+      <label>Ver partida</label>
+      <select onchange="S.fPartida=this.value;render()"><option value="">Todas (promedio)</option>${psF.map(p => `<option value="${p.id}" ${p.id === S.fPartida ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select>
+      <div class="leyenda"><span><i class="c0"></i>0%</span><span><i class="c1"></i>1-49</span><span><i class="c2"></i>50-74</span><span><i class="c3"></i>75-99</span><span><i class="c4"></i>100</span><span>Toca para ver la ficha</span></div>
+      ${cuerpo}
+    </div>
+    ${S.avModo === 'HAB' && !S.fPartida ? resumenPartidas(H) : ''}`;
+}
+function resumenPartidas(H) {
+  return `<div class="card"><h3>Avance por partida (habitaciones)</h3><table class="t">${partidasDe('HAB').map(p => {
+    const v = H.map(h => pctUb(h, p.id));
+    return `<tr><td>${esc(p.nombre)}</td><td style="white-space:nowrap">${barra(prom(v))}</td><td class="muted">${v.filter(x => x >= 100).length}/${H.length}</td></tr>`;
+  }).join('')}</table></div>`;
+}
+
+/* ---------------- FICHA ---------------- */
+function abrirModal(html) { $('#modalHoja').innerHTML = html; $('#modal').classList.add('on'); }
+function cerrarModal() { $('#modal').classList.remove('on'); }
+async function ficha(id) {
+  const ub = S.ubiMap[id];
+  pintarFicha(ub, null);
+  try { const h = await api('historial', { ubicacion_id: id }); pintarFicha(ub, h); }
+  catch (e) { pintarFicha(ub, { registros: S.datos.recientes.filter(r => r.ubicacion_id === id), entregas: (S.datos.entregas || []).filter(x => x.ubicacion_id === id), parcial: true }); }
+}
+function pintarFicha(ub, h) {
+  const ps = partidasDe(ub.tipo);
+  let html = `<div class="fila" style="align-items:flex-start"><div><h3 style="margin:0;color:var(--azul)">${ub.tipo === 'HAB' ? 'Habitación ' : ''}${esc(ub.nombre)}</h3>
+    <span class="muted">${ub.tipo === 'HAB' ? esc(ub.tipo_hab) + ' · Nivel ' + ub.nivel + (ub.par ? ' · connecting con ' + ub.par : '') : esc(ub.zona)}</span></div>
+    <div style="flex:none;font-size:26px;font-weight:700;color:var(--azul)">${Math.round(pctUb(ub))}%</div></div>`;
+  if (ub.tipo === 'AREA') {
+    const e = infoEntrega(ub);
+    html += `<div class="card" style="margin-top:10px"><h3>Fechas de entrega</h3><table class="t">
+      <tr><td>Original (no cambia)</td><td><b>${fCorta(e.orig)}</b></td></tr>
+      <tr><td>Vigente</td><td><b>${fCorta(e.vig)}</b>${e.reprog ? ` <span class="tag ambar">reprogramada ${e.reprog}x</span>` : ''}</td></tr>
+      <tr><td>Recibida</td><td><b>${e.rec ? fCorta(e.rec) : 'pendiente'}</b></td></tr>
+      <tr><td>Atraso vs original</td><td><b>${e.atrasoOrig ? e.atrasoOrig + ' días' : '0'}</b>${e.rec ? '' : ' (a hoy)'}</td></tr></table>
+      ${esAdmin() ? `<div id="fEnt" style="margin-top:8px"><div class="fila"><button class="btn peq" onclick="formEntrega('${ub.id}','REPROGRAMADA')">Reprogramar</button>${e.rec ? `<button class="btn peq" onclick="formEntrega('${ub.id}','REABIERTA')">Reabrir</button>` : `<button class="btn peq" onclick="formEntrega('${ub.id}','RECIBIDA')">Marcar recibida</button>`}</div></div>` : ''}
+      ${h && h.entregas && h.entregas.length ? `<label>Historial de fechas</label><div class="tl">${h.entregas.slice().reverse().map(x => `<div><b>${{ REPROGRAMADA: 'Reprogramada', RECIBIDA: 'Recibida', REABIERTA: 'Reabierta' }[x.evento]}</b> ${x.fecha_anterior ? fCorta(x.fecha_anterior) + ' → ' : ''}${fCorta(x.fecha_nueva)}<br><span class="muted">${esc(x.motivo)} · ${esc(x.usuario)} · ${fHora(x.ts)}</span></div>`).join('')}</div>` : ''}
+    </div>`;
+  }
+  html += `<div class="card" style="margin-top:10px"><h3>Partidas</h3><table class="t">${ps.map(p => {
+    const e = S.est[ub.id + '|' + p.id];
+    return `<tr><td>${esc(p.nombre)}${e?.obs ? ' <span class="tag rojo">obs.</span>' : ''}</td><td style="white-space:nowrap">${barra(e?.pct || 0)}</td><td class="muted">${e ? fHora(e.ts) : ''}</td></tr>`;
+  }).join('')}</table></div>`;
+  html += `<div class="card"><h3>Historial ${h?.parcial ? '<span class="muted">(últimos 8 días, sin señal)</span>' : ''}</h3>`;
+  if (!h) html += '<p class="muted">Cargando…</p>';
+  else {
+    const anulados = new Set(h.registros.filter(r => r.anula_id).map(r => r.anula_id));
+    const regs = h.registros.filter(r => !r.anula_id).sort((a, b) => b.ts.localeCompare(a.ts));
+    const yo = S.datos.usuario;
+    html += regs.length ? `<div class="tl">${regs.map(r => {
+      const anu = anulados.has(r.id);
+      const puede = !anu && (esAdmin() || (r.usuario_id === yo.id && ymd(r.ts) === hoy()));
+      return `<div class="${anu ? 'anu' : ''}"><b>${esc(S.parMap[r.partida_id]?.nombre || r.partida_id)}</b>: ${r.pct === null ? 'nota' : r.pct + '%'}${r.obs ? ' <span class="tag rojo">obs.</span>' : ''}${anu ? ' (anulado)' : ''}
+        ${r.nota ? '<br>' + esc(r.nota) : ''}<br><span class="muted">${esc(r.usuario)} · ${fHora(r.ts)}</span>
+        ${puede ? ` <a href="#" class="muted" onclick="anular('${r.id}','${ub.id}');return false">Anular</a>` : ''}</div>`;
+    }).join('')}</div>` : '<p class="muted">Sin registros todavía.</p>';
+  }
+  html += `</div><button class="btn" style="width:100%" onclick="cerrarModal()">Cerrar</button>`;
+  abrirModal(html);
+}
+function formEntrega(id, evento) {
+  const t = { REPROGRAMADA: 'Nueva fecha de entrega', RECIBIDA: 'Fecha en que se recibió', REABIERTA: '' }[evento];
+  $('#fEnt').innerHTML = `${t ? `<label>${t}</label><input type="date" id="eFecha" value="${hoy()}">` : '<p class="muted">Se borrará la fecha de recepción (queda en el historial).</p>'}
+    <label>Motivo (obligatorio)</label><input id="eMotivo" placeholder="Ej.: retraso en suministro de puertas">
+    <div class="fila" style="margin-top:8px"><button class="btn pri" onclick="enviarEntrega('${id}','${evento}')">Guardar</button><button class="btn" onclick="ficha('${id}')">Cancelar</button></div>`;
+}
+async function enviarEntrega(id, evento) {
+  const fecha = $('#eFecha')?.value || '', motivo = $('#eMotivo').value.trim();
+  if (motivo.length < 3) return toast('Escribe el motivo');
+  try {
+    const r = await api('entrega', { ubicacion_id: id, evento, fecha, motivo });
+    S.datos.ubicaciones = r.ubicaciones; S.datos.entregas = r.entregas; aplicarDatos(S.datos);
+    localStorage.setItem(LS.cache, JSON.stringify(S.datos));
+    toast('Fecha actualizada; la original se conserva'); ficha(id); render();
+  } catch (e) { toast(e.servidor ? e.message : 'Necesitas señal para cambiar fechas'); }
+}
+async function anular(rid, ubid) {
+  if (!confirm('¿Anular este registro? Quedará tachado en el historial.')) return;
+  try { await api('anular', { registro_id: rid }); toast('Registro anulado'); await refrescar(); ficha(ubid); }
+  catch (e) { toast(e.servidor ? e.message : 'Necesitas señal para anular'); }
+}
+
+/* ---------------- CAMBIOS ---------------- */
+function vCambios() {
+  if (!S.cDesde) { S.cDesde = ymd(Date.now() - 864e5); S.cHasta = hoy(); }
+  const R = S.cRes;
+  let cuerpo = '<p class="muted">Consultando…</p>';
+  if (R) {
+    const anul = new Set(R.registros.filter(r => r.anula_id).map(r => r.anula_id));
+    const regs = R.registros.filter(r => !r.anula_id && !anul.has(r.id)).sort((a, b) => a.ts.localeCompare(b.ts));
+    const final = {}; regs.forEach(r => { if (r.pct !== null) final[r.ubicacion_id + '|' + r.partida_id] = r.pct; });
+    const porPa = {};
+    Object.keys(final).forEach(k => {
+      const [u, p] = k.split('|'); const antes = R.previo?.[k] ?? 0;
+      if (final[k] !== antes) (porPa[p] = porPa[p] || []).push({ u, antes, despues: final[k] });
+    });
+    const obs = regs.filter(r => r.obs || (r.pct === null && r.nota));
+    cuerpo = `<div class="card"><h3>Qué avanzó (${Object.values(porPa).reduce((s, x) => s + x.length, 0)} cambios)</h3>${Object.keys(porPa).length ? Object.keys(porPa).sort((a, b) => porPa[b].length - porPa[a].length).map(p =>
+      `<p style="margin:8px 0"><b>${esc(S.parMap[p]?.nombre || p)}</b> <span class="muted">(${porPa[p].length})</span><br>${porPa[p].sort((a, b) => a.u.localeCompare(b.u)).map(x => `<span class="tag" onclick="ficha('${x.u}')">${esc(S.ubiMap[x.u]?.nombre || x.u)} ${x.antes}→${x.despues}%</span>`).join(' ')}</p>`).join('') : '<p class="muted">Sin cambios de avance en el período.</p>'}</div>
+      <div class="card"><h3>Notas y observaciones (${obs.length})</h3>${obs.length ? `<table class="t">${obs.map(r => `<tr><td>${esc(S.ubiMap[r.ubicacion_id]?.nombre)}<br><span class="muted">${fHora(r.ts)}</span></td><td>${esc(S.parMap[r.partida_id]?.nombre)}${r.obs ? ' <span class="tag rojo">obs.</span>' : ''}<br>${esc(r.nota)}</td><td class="muted">${esc(r.usuario)}</td></tr>`).join('')}</table>` : '<p class="muted">Ninguna.</p>'}</div>
+      <div class="card"><h3>Quién registró</h3>${Object.entries(regs.reduce((m, r) => (m[r.usuario] = (m[r.usuario] || 0) + 1, m), {})).map(([k, v]) => `<span class="tag">${esc(k)}: ${v}</span>`).join(' ') || '<span class="muted">Nadie.</span>'}</div>`;
+  }
+  const limite = Date.now() - 3 * 864e5, est = [];
+  Object.entries(S.est).forEach(([k, e]) => { if (e.pct > 0 && e.pct < 100 && new Date(e.ts).getTime() < limite) { const [u, p] = k.split('|'); if (S.ubiMap[u]) est.push({ u, p, e }); } });
+  $('#main').innerHTML = `<div class="card"><div class="fila"><div><label>Desde</label><input type="date" value="${S.cDesde}" onchange="S.cDesde=this.value"></div><div><label>Hasta</label><input type="date" value="${S.cHasta}" onchange="S.cHasta=this.value"></div></div>
+    <div class="fila" style="margin-top:8px"><button class="btn pri" onclick="consultarCambios()">Consultar</button><button class="btn" onclick="S.cDesde=hoy();S.cHasta=hoy();consultarCambios()">Solo hoy</button></div></div>
+    ${cuerpo}
+    <div class="card"><h3>Sin movimiento en 3 días o más <span class="muted">(iniciadas, no terminadas)</span></h3>${est.length ? est.map(x => `<span class="tag ambar" onclick="ficha('${x.u}')">${esc(S.ubiMap[x.u].nombre)} · ${esc(S.parMap[x.p]?.nombre || '')} ${x.e.pct}%</span>`).join(' ') : '<p class="muted">Ninguna.</p>'}</div>`;
+  if (!R) consultarCambios();
+}
+async function consultarCambios() {
+  try { S.cRes = await api('cambios', { desde: S.cDesde, hasta: S.cHasta }); }
+  catch (e) {
+    const d0 = S.cDesde, d1 = S.cHasta;
+    S.cRes = { registros: S.datos.recientes.filter(r => ymd(r.ts) >= d0 && ymd(r.ts) <= d1), previo: null };
+    toast('Sin señal: se muestran los últimos 8 días guardados en el teléfono');
+  }
+  render();
+}
+
+/* ---------------- ADMIN ---------------- */
+function vAdmin() {
+  const t = [['usuarios', 'Usuarios'], ['partidas', 'Partidas'], ['areas', 'Áreas'], ['reportes', 'Correos']];
+  let c = '';
+  if (S.adm === 'usuarios') c = admUsuarios();
+  if (S.adm === 'partidas') c = admPartidas();
+  if (S.adm === 'areas') c = admAreas();
+  if (S.adm === 'reportes') c = admReportes();
+  $('#main').innerHTML = `<div class="seg" style="margin-bottom:12px">${t.map(x => `<button class="${S.adm === x[0] ? 'on' : ''}" onclick="S.adm='${x[0]}';S.edUsuario=null;S.edPartida=null;render()">${x[1]}</button>`).join('')}</div>${c}`;
+}
+function admUsuarios() {
+  const yo = S.datos.usuario, us = S.datos.usuarios || [];
+  const rolesPermitidos = yo.rol === 'admin_general' ? ['admin_general', 'admin', 'usuario', 'lector'] : ['usuario', 'lector'];
+  const e = S.edUsuario;
+  const selRolRep = x => `<label>Rol en esta app</label><select id="uRol">${rolesPermitidos.map(r => `<option value="${r}" ${x.rol === r ? 'selected' : ''}>${ROL_TXT[r]}</option>`).join('')}</select>
+      <label>Correo diario</label><select id="uRep">${Object.keys(REP_TXT).map(r => `<option value="${r}" ${(x.reporte || 'ninguno') === r ? 'selected' : ''}>${REP_TXT[r]}</option>`).join('')}</select>`;
+  let form = '';
+  if (e && e.id) {
+    const bloqueado = yo.rol !== 'admin_general' && !['usuario', 'lector'].includes(e.rol);
+    form = `<div class="card"><h3>Editar usuario</h3>${bloqueado ? '<p class="muted">Solo el Administrador General puede editar administradores.</p>' : `
+      ${e.codigo_maestro ? `<p class="muted">Código Maestro: <b>${esc(e.codigo_maestro)}</b></p>` : ''}
+      <label>Nombre</label><input id="uNom" value="${esc(e.nombre || '')}">
+      <label>Cargo</label><input id="uCar" value="${esc(e.cargo || '')}">
+      <label>Correo</label><input id="uCor" type="email" value="${esc(e.correo || '')}">
+      ${selRolRep(e)}
+      <label style="display:flex;gap:8px;align-items:center;color:#111"><input type="checkbox" id="uAct" style="width:22px;height:22px" ${e.activo ? 'checked' : ''}> Activo</label>`}
+      <div class="fila" style="margin-top:10px">${bloqueado ? '' : '<button class="btn pri" onclick="guardarUsuario()">Guardar</button>'}<button class="btn" onclick="S.edUsuario=null;render()">Cancelar</button></div></div>`;
+  } else if (e) {
+    // Alta: primero se busca en el Catálogo Maestro de Usuarios Grumasa; si no existe, se crea allí.
+    let paso = '';
+    if (e.elegido) {
+      paso = `<div class="resumen"><b>${esc(e.elegido.nombre)}</b> · código <b>${esc(e.elegido.codigo)}</b><br><span class="muted">${esc(e.elegido.cargo)} · ${esc(e.elegido.empresa)} · ${esc(e.elegido.correo)}</span></div>
+        ${selRolRep(e)}<p class="muted">Entrará a la app con su código del Maestro (${esc(e.elegido.codigo)}).</p>
+        <div class="fila"><button class="btn pri" onclick="guardarUsuario()">Dar acceso</button><button class="btn" onclick="S.edUsuario={buscar:''};render()">Cambiar</button></div>`;
+    } else if (e.crear) {
+      paso = `<p class="muted">No está en el Catálogo Maestro. Se creará allí con un código nuevo (iniciales + 4 números) y ese será su código para esta app.</p>
+        <div class="fila"><div><label>Nombre</label><input id="nNom" value="${esc(e.crear.nombre || '')}"></div><div><label>Apellido</label><input id="nApe"></div></div>
+        <label>Cargo</label><input id="nCar"><label>Empresa</label><input id="nEmp" value="Grumasa"><label>Correo</label><input id="nCor" type="email">
+        ${selRolRep(e)}
+        <div class="fila" style="margin-top:10px"><button class="btn pri" onclick="guardarUsuario()">Crear en el Maestro y dar acceso</button><button class="btn" onclick="S.edUsuario={buscar:''};render()">Volver</button></div>`;
+    } else {
+      const R = e.resultados;
+      paso = `<label>Buscar en el Catálogo Maestro de Usuarios Grumasa (nombre, correo o código)</label>
+        <div class="fila"><input id="mBus" value="${esc(e.buscar || '')}" onkeydown="if(event.key==='Enter')buscarMaestro()"><button class="btn pri" style="flex:none" onclick="buscarMaestro()">Buscar</button></div>
+        ${R ? (R.length ? `<table class="t" style="margin-top:8px">${R.map((x, k) => `<tr style="${x.estado.toLowerCase() === 'activo' ? '' : 'opacity:.5'}"><td><b>${esc(x.nombre)}</b> <span class="tag">${esc(x.codigo)}</span><br><span class="muted">${esc(x.cargo)} · ${esc(x.empresa)}</span></td><td>${x.ya_en_app ? '<span class="tag verde">ya tiene acceso</span>' : x.estado.toLowerCase() !== 'activo' ? '<span class="tag rojo">inactivo</span>' : `<button class="btn peq" onclick="elegirMaestro(${k})">Elegir</button>`}</td></tr>`).join('')}</table>` : '<p class="muted">No se encontró nadie con ese dato.</p>')
+          + `<p><button class="btn" onclick="S.edUsuario={rol:'usuario',reporte:'ninguno',crear:{}};render()">No está: crearlo en el Maestro</button></p>` : ''}`;
+    }
+    form = `<div class="card"><h3>Nuevo usuario</h3>${paso}<p><a href="#" onclick="S.edUsuario=null;render();return false">Cancelar</a></p></div>`;
+  }
+  return `${S.codigoMostrado ? `<div class="card" style="background:#ecfdf5"><b>${esc(S.codigoMostrado.nombre)} ya tiene acceso.</b><br>Su código: <span style="font-size:20px;letter-spacing:2px"><b>${esc(S.codigoMostrado.codigo)}</b></span> (el mismo del Catálogo Maestro). <a href="#" onclick="S.codigoMostrado=null;render();return false">Ocultar</a></div>` : ''}
+    ${form}
+    <div class="card"><div class="fila"><h3 style="margin:0">Usuarios (${us.length})</h3><button class="btn pri peq" style="flex:none" onclick="S.edUsuario={buscar:''};render()">+ Nuevo</button></div>
+    <table class="t">${us.map(u => `<tr style="${u.activo ? '' : 'opacity:.5'}"><td><b>${esc(u.nombre)}</b>${u.codigo_maestro ? ' <span class="tag">' + esc(u.codigo_maestro) + '</span>' : ''}<br><span class="muted">${esc(u.cargo || '')}${u.correo ? ' · ' + esc(u.correo) : ''}</span></td><td><span class="tag">${ROL_TXT[u.rol]}</span><br><span class="muted">${REP_TXT[u.reporte] || ''}</span></td><td><a href="#" onclick='S.edUsuario=${JSON.stringify(u).replace(/'/g, "&#39;")};render();return false'>Editar</a></td></tr>`).join('')}</table></div>`;
+}
+async function buscarMaestro() {
+  const q = $('#mBus').value.trim();
+  if (q.length < 2) return toast('Escribe al menos 2 letras');
+  try { const r = await api('maestro_buscar', { q }); S.edUsuario = { buscar: q, resultados: r.resultados }; render(); }
+  catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); }
+}
+function elegirMaestro(k) { const e = S.edUsuario; S.edUsuario = { rol: 'usuario', reporte: 'ninguno', elegido: e.resultados[k] }; render(); }
+async function guardarUsuario() {
+  const e = S.edUsuario;
+  let d;
+  if (e.id) d = { id: e.id, nombre: $('#uNom').value, cargo: $('#uCar').value, correo: $('#uCor').value, rol: $('#uRol').value, reporte: $('#uRep').value, activo: $('#uAct').checked };
+  else if (e.elegido) d = { codigo_maestro: e.elegido.codigo, rol: $('#uRol').value, reporte: $('#uRep').value };
+  else {
+    d = { rol: $('#uRol').value, reporte: $('#uRep').value, nuevo: { nombre: $('#nNom').value.trim(), apellido: $('#nApe').value.trim(), cargo: $('#nCar').value.trim(), empresa: $('#nEmp').value.trim(), correo: $('#nCor').value.trim() } };
+    if (!d.nuevo.nombre || !d.nuevo.apellido) return toast('Nombre y apellido son obligatorios');
+  }
+  try {
+    const r = await api('usuario_guardar', { usuario: d });
+    S.datos.usuarios = r.usuarios;
+    const nombre = e.id ? d.nombre : (e.elegido ? e.elegido.nombre : d.nuevo.nombre + ' ' + d.nuevo.apellido);
+    S.codigoMostrado = r.codigo ? { nombre, codigo: r.codigo } : null;
+    S.edUsuario = null;
+    toast('Usuario guardado'); render();
+  } catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); }
+}
+function admPartidas() {
+  const e = S.edPartida, ap = { HAB: 'Habitaciones', AREA: 'Áreas', AMBAS: 'Ambas' };
+  return `${e ? `<div class="card"><h3>${e.id ? 'Editar partida' : 'Nueva partida'}</h3>
+      <label>Nombre</label><input id="pNom" value="${esc(e.nombre || '')}">
+      <label>Aplica a</label><select id="pApl">${Object.keys(ap).map(k => `<option value="${k}" ${e.aplica === k ? 'selected' : ''}>${ap[k]}</option>`).join('')}</select>
+      <label>Orden</label><input id="pOrd" type="number" value="${e.orden || ''}">
+      <label style="display:flex;gap:8px;align-items:center;color:#111"><input type="checkbox" id="pAct" style="width:22px;height:22px" ${e.activa !== false ? 'checked' : ''}> Activa</label>
+      <p class="muted">Desactivar una partida la saca de los cálculos sin borrar su historial.</p>
+      <div class="fila"><button class="btn pri" onclick="guardarPartida()">Guardar</button><button class="btn" onclick="S.edPartida=null;render()">Cancelar</button></div></div>` : ''}
+    <div class="card"><div class="fila"><h3 style="margin:0">Partidas</h3><button class="btn pri peq" style="flex:none" onclick="S.edPartida={aplica:'HAB',activa:true};render()">+ Nueva</button></div>
+    <table class="t">${S.datos.partidas.map(p => `<tr style="${p.activa ? '' : 'opacity:.5'}"><td>${p.orden}</td><td>${esc(p.nombre)}</td><td><span class="tag">${ap[p.aplica]}</span></td><td><a href="#" onclick='S.edPartida=${JSON.stringify(p).replace(/'/g, "&#39;")};render();return false'>Editar</a></td></tr>`).join('')}</table></div>`;
+}
+async function guardarPartida() {
+  const d = { id: S.edPartida.id, nombre: $('#pNom').value, aplica: $('#pApl').value, orden: $('#pOrd').value, activa: $('#pAct').checked };
+  try { const r = await api('partida_guardar', { partida: d }); S.datos.partidas = r.partidas; aplicarDatos(S.datos); S.edPartida = null; toast('Partida guardada'); render(); }
+  catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); }
+}
+function admAreas() {
+  const zonas = [...new Set(areas().map(a => a.zona))];
+  return `<div class="card"><h3>Nueva área</h3>
+    <label>Nombre</label><input id="aNom">
+    <label>Zona</label><input id="aZon" list="zonas"><datalist id="zonas">${zonas.map(z => `<option value="${esc(z)}">`).join('')}</datalist>
+    <label>Fecha de entrega comprometida (queda como original)</label><input id="aEnt" type="date">
+    <p><button class="btn pri" onclick="guardarArea()">Agregar área</button></p></div>
+    <div class="card"><h3>Áreas (${areas().length})</h3><p class="muted">Para reprogramar o marcar recibida, abre el área desde Avance → Áreas comunes.</p>
+    <table class="t">${areas().map(a => { const e = infoEntrega(a); return `<tr><td>${esc(a.nombre)}<br><span class="muted">${esc(a.zona)}</span></td><td class="muted">orig. ${fCorta(e.orig)}<br>vig. ${fCorta(e.vig)}</td><td><a href="#" onclick="ficha('${a.id}');return false">Abrir</a></td></tr>`; }).join('')}</table></div>`;
+}
+async function guardarArea() {
+  const d = { nombre: $('#aNom').value, zona: $('#aZon').value, entrega: $('#aEnt').value };
+  try { const r = await api('area_guardar', { area: d }); S.datos.ubicaciones = r.ubicaciones; aplicarDatos(S.datos); toast('Área agregada'); render(); }
+  catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); }
+}
+function admReportes() {
+  const us = (S.datos.usuarios || []).filter(u => u.activo && u.reporte !== 'ninguno' && u.correo);
+  return `<div class="card"><h3>Correo diario · 6:00 p. m.</h3><p class="muted">Cada usuario recibe el formato asignado en su ficha (pestaña Usuarios).</p>
+    <table class="t">${us.map(u => `<tr><td>${esc(u.nombre)}</td><td class="muted">${esc(u.correo)}</td><td><span class="tag">${REP_TXT[u.reporte]}</span></td></tr>`).join('') || '<tr><td class="muted">Nadie recibe el correo todavía.</td></tr>'}</table></div>
+    <div class="card"><h3>Vista previa</h3><div class="fila"><select id="rFmt">${['resumen', 'completo', 'detallado'].map(f => `<option value="${f}">${REP_TXT[f]}</option>`).join('')}</select>
+    <button class="btn" style="flex:none" onclick="verPreview()">Ver</button><button class="btn" style="flex:none" onclick="probarCorreo()">Enviarme prueba</button></div>
+    ${S.preview ? `<iframe sandbox srcdoc="${esc(S.preview)}"></iframe>` : ''}</div>`;
+}
+async function verPreview() { try { S.preview = (await api('reporte_preview', { formato: $('#rFmt').value })).html; render(); } catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); } }
+async function probarCorreo() { try { const r = await api('reporte_prueba', { formato: $('#rFmt').value }); toast('Prueba enviada a ' + r.enviado_a); } catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); } }
+
+iniciar();
+</script>
+</body>
+</html>
