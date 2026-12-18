@@ -70,6 +70,8 @@ textarea{min-height:64px}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:none;align-items:flex-end;justify-content:center}
 #modal.on{display:flex}
 #modal .hoja{background:#fff;width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:14px 14px 0 0;padding:14px 14px 30px}
+body.prueba header{background:#c2410c}
+.franja{background:#fff7ed;color:#9a3412;border-bottom:2px solid #fdba74;padding:7px 12px;font-size:13px;text-align:center}
 #toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:60;display:none;max-width:90vw;text-align:center}
 .leyenda{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--gris);margin:6px 0}
 .leyenda i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:middle;margin-right:3px}
@@ -90,10 +92,15 @@ iframe{width:100%;height:60vh;border:1px solid var(--borde);border-radius:8px}
 /* =========================================================
    CONFIGURACIÓN: pegar aquí la URL de la aplicación web de Apps Script
    ========================================================= */
-const API_URL = 'https://script.google.com/macros/s/AKfycbyuj_DauBbE9_hW0l67MotTXK-MVPGvp2h0d2YVbat6My_EhWnzHOEtv30gnJ45xtLTQg/exec';
+const API_URL_REAL = 'https://script.google.com/macros/s/AKfycbyuj_DauBbE9_hW0l67MotTXK-MVPGvp2h0d2YVbat6My_EhWnzHOEtv30gnJ45xtLTQg/exec';
+// Entorno de prueba: copia del Sheet con MODO=PRUEBA. Se abre con la dirección de la app + ?prueba
+const API_URL_PRUEBA = 'https://script.google.com/macros/s/AKfycbze99vo9s-nQHHfzNFM9e8MAWeiU0vonyMGYOw2gmvcwO28h8oS3iYySkz1Tvlz0zlF/exec';
+const PRUEBA = new URLSearchParams(location.search).has('prueba');
+const API_URL = PRUEBA ? API_URL_PRUEBA : API_URL_REAL;
 
 const PCTS = [0, 25, 50, 75, 100];
-const LS = { cod: 'hgi_obra_codigo', cache: 'hgi_obra_cache', cola: 'hgi_obra_cola', err: 'hgi_obra_errores' };
+const PREF = PRUEBA ? 'hgi_prueba_' : 'hgi_obra_'; // la prueba guarda en el teléfono por separado
+const LS = { cod: PREF + 'codigo', cache: PREF + 'cache', cola: PREF + 'cola', err: PREF + 'errores' };
 const ROL_TXT = { admin_general: 'Administrador General', admin: 'Administrador', usuario: 'Usuario', lector: 'Lector' };
 const REP_TXT = { resumen: 'Resumen corto', completo: 'Completo', detallado: 'Detallado por piso y área', ninguno: 'No recibe' };
 
@@ -130,6 +137,7 @@ const puedeEscribir = () => S.datos?.usuario?.rol !== 'lector';
 
 /* ---------------- API ---------------- */
 async function api(accion, extra = {}) {
+  if (/PEGAR_AQUI/.test(API_URL)) { const e = new Error('El entorno de prueba aún no está configurado.'); e.servidor = true; throw e; }
   const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ accion, codigo: S.codigo, ...extra }) });
   const j = await r.json();
   if (!j.ok) { const e = new Error(j.error || 'Error del servidor'); e.servidor = true; throw e; }
@@ -241,7 +249,7 @@ async function sincronizar(silencioso) {
 function render() {
   const app = $('#app');
   if (!S.codigo || !S.datos) {
-    app.innerHTML = `<div class="login card"><h2 style="color:var(--azul)">HGI · Avance de Obra</h2><p class="muted">Hilton Garden Inn City Place, Punta Cana</p>
+    app.innerHTML = `<div class="login card"><h2 style="color:var(--azul)">HGI · Avance de Obra</h2>${PRUEBA ? '<p class="franja" style="border-radius:8px"><b>ENTORNO DE PRUEBA</b>: practica libremente, nada cuenta.</p>' : ''}<p class="muted">Hilton Garden Inn City Place, Punta Cana</p>
       <label>Código de acceso</label><input id="codigo" maxlength="12" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase" onkeydown="if(event.key==='Enter')entrar()">
       <p><button class="btn pri" style="width:100%" onclick="entrar()">Entrar</button></p></div>`;
     return;
@@ -254,8 +262,9 @@ function render() {
   const tabs = [['anotar', '✎', 'Anotar'], ['avance', '▦', 'Avance'], ['cambios', '↻', 'Cambios']];
   if (esAdmin()) tabs.push(['admin', '⚙', 'Admin']);
   if (!puedeEscribir() && S.vista === 'anotar') S.vista = 'avance';
-  app.innerHTML = `<header><h1>HGI · Avance de Obra<br><small>${esc(u.nombre)} · ${ROL_TXT[u.rol]}</small></h1>${sync}
+  app.innerHTML = `<header><h1>HGI · Avance de Obra${PRUEBA ? ' · PRUEBA' : ''}<br><small>${esc(u.nombre)} · ${ROL_TXT[u.rol]}</small></h1>${sync}
     <button class="btn peq" onclick="salir()" title="Salir">Salir</button></header>
+    ${PRUEBA ? '<div class="franja"><b>ENTORNO DE PRUEBA</b>: nada de lo que anotes aquí cuenta ni sale en los correos. <a href="./">Ir a la app real</a></div>' : ''}
     <main id="main"></main>
     <nav>${tabs.filter(t => t[0] !== 'anotar' || puedeEscribir()).map(t => `<button class="${S.vista === t[0] ? 'on' : ''}" onclick="ir('${t[0]}')"><b>${t[1]}</b>${t[2]}</button>`).join('')}</nav>`;
   ({ anotar: vAnotar, avance: vAvance, cambios: vCambios, admin: vAdmin })[S.vista]();
@@ -493,7 +502,8 @@ function vAdmin() {
   if (S.adm === 'partidas') c = admPartidas();
   if (S.adm === 'areas') c = admAreas();
   if (S.adm === 'reportes') c = admReportes();
-  $('#main').innerHTML = `<div class="seg" style="margin-bottom:12px">${t.map(x => `<button class="${S.adm === x[0] ? 'on' : ''}" onclick="S.adm='${x[0]}';S.edUsuario=null;S.edPartida=null;render()">${x[1]}</button>`).join('')}</div>${c}`;
+  const reinicio = S.datos.modo === 'prueba' ? `<div class="card" style="background:#fff7ed"><h3>Entorno de prueba</h3><p class="muted">Borra todas las anotaciones y cambios de fechas de la prueba para empezar de cero. Usuarios, partidas y áreas se mantienen.</p><button class="btn rojo" onclick="reiniciarPrueba()">Reiniciar datos de prueba</button></div>` : '';
+  $('#main').innerHTML = `<div class="seg" style="margin-bottom:12px">${t.map(x => `<button class="${S.adm === x[0] ? 'on' : ''}" onclick="S.adm='${x[0]}';S.edUsuario=null;S.edPartida=null;render()">${x[1]}</button>`).join('')}</div>${reinicio}${c}`;
 }
 function admUsuarios() {
   const yo = S.datos.usuario, us = S.datos.usuarios || [];
@@ -604,9 +614,15 @@ function admReportes() {
     <button class="btn" style="flex:none" onclick="verPreview()">Ver</button><button class="btn" style="flex:none" onclick="probarCorreo()">Enviarme prueba</button></div>
     ${S.preview ? `<iframe sandbox srcdoc="${esc(S.preview)}"></iframe>` : ''}</div>`;
 }
+async function reiniciarPrueba() {
+  if (!confirm('¿Borrar TODAS las anotaciones del entorno de prueba?')) return;
+  try { const d = await api('reiniciar_prueba'); S.cola = []; guardarCola(); localStorage.setItem(LS.cache, JSON.stringify(d)); aplicarDatos(d); toast('Entorno de prueba reiniciado'); render(); }
+  catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); }
+}
 async function verPreview() { try { S.preview = (await api('reporte_preview', { formato: $('#rFmt').value })).html; render(); } catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); } }
 async function probarCorreo() { try { const r = await api('reporte_prueba', { formato: $('#rFmt').value }); toast('Prueba enviada a ' + r.enviado_a); } catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); } }
 
+if (PRUEBA) document.body.classList.add('prueba');
 iniciar();
 </script>
 </body>
