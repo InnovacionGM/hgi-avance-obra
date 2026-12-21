@@ -98,10 +98,30 @@ table.t td,table.t th{padding:6px 4px;word-break:break-word;border-bottom:1px so
 .login input{text-align:center;font-size:24px;letter-spacing:6px}
 h2.niv{font-size:14px;margin:14px 0 6px;display:flex;justify-content:space-between;color:var(--azul)}
 iframe{width:100%;height:60vh;border:1px solid var(--borde);border-radius:8px}
+#falla{display:none;position:fixed;left:8px;right:8px;bottom:70px;z-index:60;background:#b91c1c;color:#fff;padding:10px 12px;border-radius:10px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#falla a{color:#fff;text-decoration:underline}#falla button{float:right;background:none;border:0;color:#fff;font-size:16px}
+.hinfo{cursor:pointer}
 </style>
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><div style="padding:48px 20px;text-align:center;color:#475569">
+  <p><b>Cargando Avance de Obra…</b></p>
+  <p id="lento" style="display:none">¿Tarda mucho o se quedó en blanco?<br><br><a href="?reparar" style="display:inline-block;padding:12px 18px;background:#0f3b5f;color:#fff;border-radius:10px;text-decoration:none">Reparar la app</a><br><br><small>No borra tu código ni lo que tengas sin enviar.</small></p>
+</div></div>
+<div id="falla"></div>
+<script>
+/* Arranque seguro: si en 8 s la app no dibujó nada, ofrece reparar. ?reparar borra caché y service worker (conserva código y pendientes). */
+var REPARANDO = /[?&]reparar/.test(location.search);
+setTimeout(function () { var l = document.getElementById('lento'); if (l) l.style.display = 'block'; }, 8000);
+if (REPARANDO) (async function () {
+  try {
+    if (navigator.serviceWorker) { var rs = await navigator.serviceWorker.getRegistrations(); for (var r of rs) await r.unregister(); }
+    if (window.caches) { for (var k of await caches.keys()) await caches.delete(k); }
+    Object.keys(localStorage).filter(function (k) { return /_cache$/.test(k); }).forEach(function (k) { localStorage.removeItem(k); });
+  } catch (e) { }
+  location.replace(location.pathname);
+})();
+</script>
 <div id="modal" onclick="if(event.target===this)cerrarModal()"><div class="hoja" id="modalHoja"></div></div>
 <div id="toast"></div>
 <script>
@@ -112,6 +132,36 @@ const API_URL_REAL = 'https://script.google.com/macros/s/AKfycbyuj_DauBbE9_hW0l6
 // Entorno de prueba: copia del Sheet con MODO=PRUEBA. Se elige en la pantalla de entrada (o con ?prueba).
 const API_URL_PRUEBA = 'https://script.google.com/macros/s/AKfycbze99vo9s-nQHHfzNFM9e8MAWeiU0vonyMGYOw2gmvcwO28h8oS3iYySkz1Tvlz0zlF/exec';
 let PRUEBA = false, API_URL = API_URL_REAL, LS = {};
+const VERSION = '1.5';
+const TIEMPO_LIMITE = 30000; // si el servidor no responde en 30 s se trata como "sin señal" y la app sigue
+
+/* ---------------- registro de fallos (diagnóstico) ---------------- */
+const FALLOS_KEY = 'hgi_fallos';
+function leerFallos() { try { return JSON.parse(localStorage.getItem(FALLOS_KEY) || '[]'); } catch (e) { return []; } }
+function registrarFallo(mensaje, detalle) {
+  const f = { ts: new Date().toISOString(), version: VERSION, modo: PRUEBA ? 'prueba' : 'real', vista: S?.vista, dispositivo: navigator.userAgent.slice(0, 180), mensaje: String(mensaje).slice(0, 400), detalle: String(detalle || '').slice(0, 1200), enviado: false };
+  const l = leerFallos(); l.push(f); localStorage.setItem(FALLOS_KEY, JSON.stringify(l.slice(-30)));
+  const b = document.getElementById('falla');
+  if (b) { b.innerHTML = `<b>Algo falló en la app.</b> <a href="#" onclick="abrirDiag();return false">Ver detalle</a> · <a href="?reparar">Reparar</a> <button onclick="this.parentNode.style.display='none'">✕</button>`; b.style.display = 'block'; }
+  enviarFallos();
+}
+let enviandoFallos = false;
+async function enviarFallos() {
+  const l = leerFallos(), pend = l.filter(f => !f.enviado);
+  if (!pend.length || enviandoFallos || !navigator.onLine) return;
+  enviandoFallos = true;
+  try {
+    const r = await fetchLimite(API_URL, { method: 'POST', body: JSON.stringify({ accion: 'reportar_fallos', codigo: S.codigo, fallos: pend }) }, 15000);
+    if ((await r.json()).ok) { const l2 = leerFallos(); l2.forEach(f => { if (pend.some(p => p.ts === f.ts)) f.enviado = true; }); localStorage.setItem(FALLOS_KEY, JSON.stringify(l2)); }
+  } catch (e) { }
+  enviandoFallos = false;
+}
+window.addEventListener('error', e => registrarFallo(e.message || 'Error', (e.filename || '') + ':' + (e.lineno || '') + ' ' + (e.error?.stack || '')));
+window.addEventListener('unhandledrejection', e => { const r = e.reason || {}; if (r.servidor || r.name === 'AbortError' || r instanceof TypeError && /fetch|network|Failed/i.test(r.message)) return; registrarFallo(r.message || String(r), r.stack || ''); });
+function fetchLimite(url, op, ms) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms || TIEMPO_LIMITE);
+  return fetch(url, { ...op, signal: ctl.signal }).finally(() => clearTimeout(t));
+}
 
 const PCTS = [0, 25, 50, 75, 100];
 const ROL_TXT = { admin_general: 'Administrador General', admin: 'Administrador', usuario: 'Usuario', lector: 'Lector' };
@@ -150,8 +200,11 @@ const puedeEscribir = () => S.datos?.usuario?.rol !== 'lector';
 /* ---------------- API ---------------- */
 async function api(accion, extra = {}) {
   if (/PEGAR_AQUI/.test(API_URL)) { const e = new Error('El entorno de prueba aún no está configurado.'); e.servidor = true; throw e; }
-  const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ accion, codigo: S.codigo, ...extra }) });
-  const j = await r.json();
+  let r, j;
+  try { r = await fetchLimite(API_URL, { method: 'POST', body: JSON.stringify({ accion, codigo: S.codigo, ...extra }) }); }
+  catch (e) { const x = new TypeError(e.name === 'AbortError' ? 'El servidor tardó demasiado en responder' : 'Sin conexión'); throw x; }
+  try { j = await r.json(); } catch (e) { throw new TypeError('Respuesta inválida del servidor (HTTP ' + r.status + ')'); }
+  S.ultimaRespuesta = new Date().toISOString();
   if (!j.ok) { const e = new Error(j.error || 'Error del servidor'); e.servidor = true; throw e; }
   return j;
 }
@@ -230,11 +283,13 @@ function relojTxt() {
 
 /* ---------------- arranque / sesión ---------------- */
 async function iniciar() {
+  if (REPARANDO) return;
   setModo(new URLSearchParams(location.search).has('prueba') ? 'prueba' : (localStorage.getItem('hgi_modo') || 'real'));
   render();
   if (S.codigo) await refrescar();
   setInterval(() => { const r = $('#reloj'); if (r) r.textContent = relojTxt(); }, 10000);
   setInterval(sincronizar, 30000);
+  setInterval(enviarFallos, 120000); enviarFallos();
   window.addEventListener('online', () => { S.online = true; sincronizar(); render(); });
   window.addEventListener('offline', () => { S.online = false; render(); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
@@ -305,7 +360,8 @@ function render() {
       ${PRUEBA ? '<div class="franja" style="border-radius:8px;margin-top:10px"><b>Estás entrando al MODO PRUEBA</b></div>' : ''}
       <label style="text-align:left">Código de acceso</label>
       <input id="codigo" type="password" maxlength="12" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter')entrar()">
-      <p><button class="btn pri entrar" style="width:100%" onclick="entrar()">${PRUEBA ? 'Entrar al modo prueba' : 'Entrar a la aplicación real'}</button></p></div>`;
+      <p><button class="btn pri entrar" style="width:100%" onclick="entrar()">${PRUEBA ? 'Entrar al modo prueba' : 'Entrar a la aplicación real'}</button></p>
+      <p class="muted" style="font-size:12px">v${VERSION} · <a href="#" onclick="abrirDiag();return false">¿Problemas? Diagnóstico</a></p></div>`;
     return;
   }
   const u = S.datos.usuario;
@@ -318,12 +374,16 @@ function render() {
   if (!puedeEscribir() && S.vista === 'anotar') S.vista = 'avance';
   app.innerHTML = `<header>
       <div class="hfila"><img src="logo-blanco.png" alt="Hilton Garden Inn Punta Cana" class="logoH"><div class="htit">Avance de Obra${PRUEBA ? '<span class="chip">MODO PRUEBA</span>' : ''}</div>${sync}<button class="btn peq" onclick="salir()" title="Salir">Salir</button></div>
-      <div class="hinfo"><span>👤 ${esc(u.nombre)} · ${ROL_TXT[u.rol]}</span><span id="reloj">${relojTxt()}</span></div>
+      <div class="hinfo" onclick="abrirDiag()" title="Toca para ver el diagnóstico"><span>👤 ${esc(u.nombre)} · ${ROL_TXT[u.rol]}</span><span id="reloj">${relojTxt()}</span></div>
     </header>
     ${PRUEBA ? '<div class="franja"><b>ESTÁS EN MODO PRUEBA</b>: nada de lo que anotes aquí cuenta ni sale en los correos. <a href="#" onclick="cambiarDeModo(\'real\');return false">Ir a la aplicación real</a></div>' : ''}
     <main id="main"></main>
     <nav>${tabs.filter(t => t[0] !== 'anotar' || puedeEscribir()).map(t => `<button class="${S.vista === t[0] ? 'on' : ''}" onclick="ir('${t[0]}')"><b>${t[1]}</b>${t[2]}</button>`).join('')}</nav>`;
-  ({ anotar: vAnotar, avance: vAvance, cambios: vCambios, admin: vAdmin })[S.vista]();
+  try { ({ anotar: vAnotar, avance: vAvance, cambios: vCambios, admin: vAdmin })[S.vista](); }
+  catch (e) {
+    registrarFallo('Error al mostrar ' + S.vista + ': ' + e.message, e.stack);
+    $('#main').innerHTML = `<div class="card"><h3>No se pudo mostrar esta pantalla</h3><p class="muted">${esc(e.message)}</p><p><button class="btn" onclick="abrirDiag()">Ver diagnóstico</button> <a class="btn" href="?reparar">Reparar la app</a></p></div>`;
+  }
 }
 function ir(v) { S.vista = v; render(); window.scrollTo(0, 0); }
 
@@ -553,11 +613,13 @@ async function consultarCambios() {
 /* ---------------- ADMIN ---------------- */
 function vAdmin() {
   const t = [['usuarios', 'Usuarios'], ['partidas', 'Partidas'], ['areas', 'Áreas'], ['reportes', 'Correos']];
+  if (S.datos.usuario.rol === 'admin_general') t.push(['fallos', 'Fallos']);
   let c = '';
   if (S.adm === 'usuarios') c = admUsuarios();
   if (S.adm === 'partidas') c = admPartidas();
   if (S.adm === 'areas') c = admAreas();
   if (S.adm === 'reportes') c = admReportes();
+  if (S.adm === 'fallos') c = admFallos();
   const reinicio = S.datos.modo === 'prueba' ? `<div class="card" style="background:#fff7ed"><h3>Entorno de prueba</h3><p class="muted">Borra todas las anotaciones y cambios de fechas de la prueba para empezar de cero. Usuarios, partidas y áreas se mantienen.</p><button class="btn rojo" onclick="reiniciarPrueba()">Reiniciar datos de prueba</button></div>` : '';
   $('#main').innerHTML = `<div class="seg" style="margin-bottom:12px">${t.map(x => `<button class="${S.adm === x[0] ? 'on' : ''}" onclick="S.adm='${x[0]}';S.edUsuario=null;S.edPartida=null;render()">${x[1]}</button>`).join('')}</div>${reinicio}${c}`;
 }
@@ -669,6 +731,37 @@ function admReportes() {
     <div class="card"><h3>Vista previa</h3><div class="fila"><select id="rFmt">${['resumen', 'completo', 'detallado'].map(f => `<option value="${f}">${REP_TXT[f]}</option>`).join('')}</select>
     <button class="btn" style="flex:none" onclick="verPreview()">Ver</button><button class="btn" style="flex:none" onclick="probarCorreo()">Enviarme prueba</button></div>
     ${S.preview ? `<iframe sandbox srcdoc="${esc(S.preview)}"></iframe>` : ''}</div>`;
+}
+function admFallos() {
+  if (!S.fallosSrv) { S.fallosSrv = 'cargando'; api('fallos').then(r => { S.fallosSrv = r.fallos; render(); }).catch(x => { S.fallosSrv = { error: x.message }; render(); }); }
+  const f = S.fallosSrv;
+  let lista = '<p class="muted">Cargando…</p>';
+  if (f && f.error) lista = `<p class="muted">${esc(f.error)}</p>`;
+  else if (Array.isArray(f)) lista = f.length ? f.map(x => `<div class="card" style="margin:6px 0;padding:10px"><b>${esc(x.mensaje)}</b><br><span class="muted">${fHora(x.ts)} · ${esc(x.origen)} · ${esc(x.usuario || '')} · v${esc(x.version || '')} ${esc(x.modo || '')}</span>${x.dispositivo ? `<br><span class="muted" style="font-size:11px">${esc(x.dispositivo)}</span>` : ''}${x.detalle ? `<details><summary class="muted">detalle</summary><pre style="white-space:pre-wrap;font-size:11px">${esc(x.detalle)}</pre></details>` : ''}</div>`).join('') : '<p class="muted">Sin fallos registrados. 👍</p>';
+  return `<div class="card"><h3>Registro de fallos</h3><p class="muted">Errores de todos los celulares y del servidor (últimos 100). También quedan en la hoja <b>Fallos</b> del Sheet.</p>
+    <button class="btn" onclick="S.fallosSrv=null;render()">Actualizar</button>${lista}</div>`;
+}
+async function abrirDiag() {
+  const fb = document.getElementById('falla'); if (fb) fb.style.display = 'none';
+  const fl = leerFallos().slice().reverse();
+  let sw = 'no'; try { sw = navigator.serviceWorker?.controller ? 'activo' : 'no'; } catch (e) { }
+  const filas = [['Versión de la app', VERSION], ['Modo', PRUEBA ? 'PRUEBA' : 'Real'], ['Usuario', S.datos?.usuario?.nombre || '(sin sesión)'],
+    ['Internet del celular', navigator.onLine ? 'Sí' : 'No'], ['Estado', S.sincronizando ? 'Enviando…' : S.online ? 'Al día' : 'Sin señal'],
+    ['Anotaciones sin enviar', S.cola.length], ['Lotes rechazados', S.errores.length], ['Última respuesta del servidor', S.ultimaRespuesta ? fHora(S.ultimaRespuesta) : '—'],
+    ['Guardado offline (service worker)', sw]];
+  abrirModal(`<h3>Diagnóstico</h3><table class="t">${filas.map(r => `<tr><td>${r[0]}</td><td><b>${esc(r[1])}</b></td></tr>`).join('')}
+    <tr><td>Servidor</td><td><b id="dPing">probando…</b></td></tr></table>
+    <h3 style="margin-top:14px">Últimos fallos en este celular (${fl.length})</h3>
+    ${fl.length ? fl.slice(0, 10).map(f => `<div class="card" style="padding:8px;margin:6px 0"><b>${esc(f.mensaje)}</b><br><span class="muted">${fHora(f.ts)} · v${esc(f.version)} · ${f.enviado ? 'enviado' : 'pendiente de enviar'}</span></div>`).join('') : '<p class="muted">Ninguno.</p>'}
+    <p style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" href="?reparar">Reparar la app</a><button class="btn" onclick="copiarDiag()">Copiar informe</button><button class="btn" onclick="cerrarModal()">Cerrar</button></p>
+    <p class="muted" style="font-size:12px">"Reparar" borra la copia guardada de la app y la vuelve a descargar. No borra tu código ni lo que tengas sin enviar.</p>`);
+  const t = Date.now();
+  try { const r = await fetchLimite(API_URL, { method: 'POST', body: JSON.stringify({ accion: 'ping' }) }, 15000); await r.json(); $('#dPing') && ($('#dPing').textContent = 'Responde (' + (Date.now() - t) + ' ms)'); }
+  catch (e) { $('#dPing') && ($('#dPing').textContent = e.name === 'AbortError' ? 'No respondió en 15 s' : 'Sin conexión'); }
+}
+function copiarDiag() {
+  const txt = ['Diagnóstico HGI Avance de Obra', 'Versión ' + VERSION + ' · ' + (PRUEBA ? 'PRUEBA' : 'Real'), 'Usuario: ' + (S.datos?.usuario?.nombre || '-'), 'Sin enviar: ' + S.cola.length + ' · Rechazados: ' + S.errores.length, 'Internet: ' + navigator.onLine, navigator.userAgent, '', ...leerFallos().slice(-10).map(f => f.ts + ' ' + f.mensaje)].join('\n');
+  (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Informe copiado. Pégalo en WhatsApp.'), () => toast('No se pudo copiar'));
 }
 async function reiniciarPrueba() {
   if (!confirm('¿Borrar TODAS las anotaciones del entorno de prueba?')) return;
