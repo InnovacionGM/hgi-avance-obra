@@ -60,11 +60,14 @@ textarea{min-height:64px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:6px}
 .hab{border:2px solid transparent;border-radius:8px;padding:6px 2px;text-align:center;font-weight:600;font-size:14px;background:#eef0f3;cursor:pointer;position:relative;user-select:none}
 .hab small{display:block;font-weight:400;font-size:11px;color:#374151}
-.hab.sel{border-color:var(--azul);box-shadow:0 0 0 2px var(--azul) inset}
-.hab.obs::after{content:"";position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:#dc2626}
-.c0{background:#eef0f3}.c1{background:#fde68a}.c2{background:#fcd34d}.c3{background:#93c5fd}.c4{background:#86efac}
+.hab.sel{border-color:var(--azul);box-shadow:0 0 0 2px var(--azul),inset 0 0 0 3px #fff}
+.hab.obs::after{content:"!";position:absolute;top:2px;right:2px;width:14px;height:14px;border-radius:50%;background:#111;color:#fff;font-size:10px;font-weight:bold;line-height:14px;text-align:center;border:1.5px solid #fff}
+.c0{background:#e5e7eb}.c1{background:#b1a0c7}.c2{background:#c4bd97}.c3{background:#8db4e2}.c4{background:#92d050}
 .area{display:flex;align-items:center;gap:8px;padding:9px 6px;border-bottom:1px solid #f1f1f1;cursor:pointer}
 .area.sel{background:#e0ecf7}
+.area.venc{background:#fee2e2;border-left:4px solid #dc2626}
+.hab.atras{box-shadow:inset 0 0 0 3px #dc2626}.hab.atras small{color:#b91c1c;font-weight:700}
+.hab.sel.atras{box-shadow:0 0 0 2px var(--azul),inset 0 0 0 3px #dc2626}
 .area .nom{flex:1;font-size:14px}
 .area .nom small{display:block;color:var(--gris);font-size:12px}
 .chk{width:22px;height:22px;border:2px solid #9ca3af;border-radius:5px;flex:none;display:flex;align-items:center;justify-content:center;font-size:14px}
@@ -97,7 +100,8 @@ table.t td,table.t th{padding:6px 4px;word-break:break-word;border-bottom:1px so
 .login{max-width:360px;margin:12vh auto;text-align:center}
 .login input{text-align:center;font-size:24px;letter-spacing:6px}
 h2.niv{font-size:14px;margin:14px 0 6px;display:flex;justify-content:space-between;color:var(--azul)}
-iframe{width:100%;height:60vh;border:1px solid var(--borde);border-radius:8px}
+iframe{width:100%;min-height:60vh;border:1px solid var(--borde);border-radius:8px;margin-top:10px}
+.dest{padding:8px 0;border-bottom:1px solid var(--borde);overflow-wrap:anywhere}
 #falla{display:none;position:fixed;left:8px;right:8px;bottom:70px;z-index:60;background:#b91c1c;color:#fff;padding:10px 12px;border-radius:10px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
 #falla a{color:#fff;text-decoration:underline}#falla button{float:right;background:none;border:0;color:#fff;font-size:16px}
 .hinfo{cursor:pointer}
@@ -132,7 +136,7 @@ const API_URL_REAL = 'https://script.google.com/macros/s/AKfycbyuj_DauBbE9_hW0l6
 // Entorno de prueba: copia del Sheet con MODO=PRUEBA. Se elige en la pantalla de entrada (o con ?prueba).
 const API_URL_PRUEBA = 'https://script.google.com/macros/s/AKfycbze99vo9s-nQHHfzNFM9e8MAWeiU0vonyMGYOw2gmvcwO28h8oS3iYySkz1Tvlz0zlF/exec';
 let PRUEBA = false, API_URL = API_URL_REAL, LS = {};
-const VERSION = '1.5';
+const VERSION = '1.7';
 const TIEMPO_LIMITE = 30000; // si el servidor no responde en 30 s se trata como "sin señal" y la app sigue
 
 /* ---------------- registro de fallos (diagnóstico) ---------------- */
@@ -165,7 +169,12 @@ function fetchLimite(url, op, ms) {
 
 const PCTS = [0, 25, 50, 75, 100];
 const ROL_TXT = { admin_general: 'Administrador General', admin: 'Administrador', usuario: 'Usuario', lector: 'Lector' };
-const REP_TXT = { resumen: 'Resumen corto', completo: 'Completo', detallado: 'Detallado por piso y área', ninguno: 'No recibe' };
+const REP_TXT = { resumen: 'Resumen', completo: 'Completo', obra: 'Obra (sin nombres)', detallado: 'Completo', ninguno: 'No recibe' };
+const REP_DESC = {
+  resumen: 'Para dirección. % de habitaciones, áreas y obra total vs ayer · las 8 partidas que más avanzaron hoy · las 10 entregas en riesgo con menor avance · observaciones de hoy.',
+  obra: 'Para contratistas y compañeros externos. Igual al Completo pero sin nombres de quién registró, sin conteo por persona y sin botón para abrir la app. Las notas sí salen tal cual se escribieron.',
+  completo: 'Para el equipo interno. Todo lo del resumen sin recortes, más avance por nivel y partida con cada habitación, áreas por zona con fechas, cada registro del día con su nota, lo estancado, observaciones abiertas y quién registró.'
+};
 
 const S = {
   codigo: '', datos: null, est: {}, cola: [], errores: [],
@@ -191,7 +200,7 @@ const fHora = iso => { const d = new Date(iso); return fCorta(ymd(d)) + ' ' + d.
 const dias = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(a + 'T00:00:00Z')) / 864e5);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const clase = p => p >= 100 ? 'c4' : p >= 75 ? 'c3' : p >= 50 ? 'c2' : p > 0 ? 'c1' : 'c0';
-const color = p => p >= 100 ? '#16a34a' : p >= 75 ? '#3b82f6' : p >= 50 ? '#f59e0b' : p > 0 ? '#fbbf24' : '#d1d5db';
+const color = p => p >= 100 ? '#92d050' : p >= 75 ? '#8db4e2' : p >= 50 ? '#c4bd97' : p > 0 ? '#b1a0c7' : '#e5e7eb';
 const barra = p => `<span class="barra"><i style="width:${Math.min(100, p)}%;background:${color(p)}"></i></span><span class="pct">${Math.round(p)}%</span>`;
 function toast(m, ms = 2600) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', ms); }
 const esAdmin = () => ['admin', 'admin_general'].includes(S.datos?.usuario?.rol);
@@ -228,8 +237,14 @@ function aplicarItemLocal(it) {
 }
 const habs = () => S.datos.ubicaciones.filter(u => u.tipo === 'HAB' && u.activa);
 const areas = () => S.datos.ubicaciones.filter(u => u.tipo === 'AREA' && u.activa);
+// Hitos por nivel de habitaciones (cronograma BIPG: desbloqueo con luz y agua / con muebles)
+const hitosNivel = n => S.datos.ubicaciones.filter(u => u.tipo === 'HITO' && u.activa && Number(u.nivel) === Number(n)).sort((a, b) => a.orden - b.orden);
+const HITO_TXT = { DESBLOQUEO: 'Desbloqueo con luz y agua', MUEBLES: 'Con muebles' };
+// Una habitación está atrasada si algún hito de su nivel ya venció, no se recibió y ella no está al 100%
+function atrasada(h) { const p = pctUb(h); return p < 100 && hitosNivel(h.nivel).some(x => vencida(x, p)); }
 const partidasDe = tipo => S.datos.partidas.filter(p => p.activa && (p.aplica === 'AMBAS' || p.aplica === tipo));
 function pctUb(ub, pid) {
+  if (ub.tipo === 'HITO') return prom(habs().filter(h => Number(h.nivel) === Number(ub.nivel)).map(h => pctUb(h)));
   if (pid) { const e = S.est[ub.id + '|' + pid]; return e ? e.pct : 0; }
   const ps = partidasDe(ub.tipo); if (!ps.length) return 0;
   return ps.reduce((s, p) => s + (S.est[ub.id + '|' + p.id]?.pct || 0), 0) / ps.length;
@@ -240,6 +255,8 @@ function infoEntrega(a) {
   const orig = a.entrega_original, vig = a.entrega_vigente || orig, rec = a.recibida, ref = rec || hoy();
   return { orig, vig, rec, faltan: vig ? dias(hoy(), vig) : null, atrasoOrig: orig ? Math.max(0, dias(orig, ref)) : null, reprog: (S.datos.entregas || []).filter(e => e.ubicacion_id === a.id && e.evento === 'REPROGRAMADA').length };
 }
+// Vencida = fecha vigente ya pasó, no recibida y sin 100%: es lo único que va en rojo
+function vencida(a, p) { const e = infoEntrega(a); return !e.rec && e.faltan !== null && e.faltan < 0 && p < 100; }
 function tagEntrega(a, p) {
   const e = infoEntrega(a);
   if (e.rec) return `<span class="tag verde">recibida ${fCorta(e.rec)}${e.atrasoOrig ? ' · ' + e.atrasoOrig + ' d tarde' : ''}</span>`;
@@ -399,10 +416,10 @@ function vAnotar() {
     selector = `<div class="seg" style="margin-bottom:8px">${niveles.map(n => `<button class="${n === S.nivel ? 'on' : ''}" onclick="S.nivel=${n};render()">Nivel ${n}</button>`).join('')}</div>
       <div class="fila" style="margin-bottom:8px"><input id="rango" placeholder="Rango: 304-306, 310" onkeydown="if(event.key==='Enter')agregarRango()"><button class="btn" style="flex:none" onclick="agregarRango()">Agregar</button></div>
       <div class="fila" style="margin-bottom:8px"><button class="btn peq" onclick="todoNivel()">Todo el nivel ${S.nivel}</button><button class="btn peq" onclick="S.sel.clear();render()">Limpiar selección</button></div>
-      <div class="grid">${delNivel.map(h => { const p = pctUb(h, S.partida); return `<div class="hab ${clase(p)} ${S.sel.has(h.id) ? 'sel' : ''} ${tieneObs(h, S.partida) ? 'obs' : ''}" onclick="toggleSel('${h.id}')">${esc(h.nombre)}<small>${p}%</small></div>`; }).join('')}</div>`;
+      <div class="grid">${delNivel.map(h => { const p = pctUb(h, S.partida); return `<div class="hab ${clase(p)} ${S.sel.has(h.id) ? 'sel' : ''} ${tieneObs(h, S.partida) ? 'obs' : ''} ${atrasada(h) ? 'atras' : ''}" onclick="toggleSel('${h.id}')">${esc(h.nombre)}<small>${p}%</small></div>`; }).join('')}</div>`;
   } else {
     const zonas = {}; areas().forEach(a => (zonas[a.zona] = zonas[a.zona] || []).push(a));
-    selector = Object.keys(zonas).map(z => `<h2 class="niv">${esc(z)}</h2>` + zonas[z].map(a => { const p = pctUb(a, S.partida); return `<div class="area ${S.sel.has(a.id) ? 'sel' : ''}" onclick="toggleSel('${a.id}')"><span class="chk">${S.sel.has(a.id) ? '✓' : ''}</span><span class="nom">${esc(a.nombre)}</span>${barra(p)}</div>`; }).join('')).join('');
+    selector = Object.keys(zonas).map(z => `<h2 class="niv">${esc(z)}</h2>` + zonas[z].map(a => { const p = pctUb(a, S.partida); return `<div class="area ${S.sel.has(a.id) ? 'sel' : ''} ${vencida(a, pctUb(a)) ? 'venc' : ''}" onclick="toggleSel('${a.id}')"><span class="chk">${S.sel.has(a.id) ? '✓' : ''}</span><span class="nom">${esc(a.nombre)}</span>${barra(p)}</div>`; }).join('')).join('');
   }
   const pctTxt = S.pct === null ? 'una nota (sin cambiar el %)' : S.pct + '%';
   const nombres = seleccion.map(x => x.nombre);
@@ -417,7 +434,7 @@ function vAnotar() {
       <label style="display:flex;gap:8px;align-items:center;margin-top:10px;color:#111"><input type="checkbox" style="width:22px;height:22px" ${S.obs ? 'checked' : ''} onchange="S.obs=this.checked;render()"> Con observación / bloqueado</label>
     </div>
     <div class="card"><h3>3 · ${S.modo === 'HAB' ? 'Habitaciones' : 'Áreas'} <span class="muted">(${S.sel.size} seleccionadas)</span></h3>
-      <div class="leyenda"><span><i class="c0"></i>0%</span><span><i class="c1"></i>25</span><span><i class="c2"></i>50</span><span><i class="c3"></i>75</span><span><i class="c4"></i>100</span><span><i style="background:#dc2626;border-radius:50%"></i>observación</span></div>
+      <div class="leyenda"><span><i class="c0"></i>0%</span><span><i class="c1"></i>25</span><span><i class="c2"></i>50</span><span><i class="c3"></i>75</span><span><i class="c4"></i>100</span><span><i style="background:#111;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px #111"></i>observación</span></div>
       ${selector}</div>
     <div class="card">
       <label>4 · Nota ${S.obs || S.pct === null ? '(obligatoria)' : '(opcional)'}</label>
@@ -475,15 +492,16 @@ function vAvance() {
     cuerpo = niveles.map(n => {
       const hs = H.filter(h => h.nivel === n), vals = hs.map(h => pctUb(h, S.fPartida));
       const term = vals.filter(v => v >= 100).length;
-      return `<h2 class="niv"><span>Nivel ${n}</span><span>${Math.round(prom(vals))}% · ${term}/${hs.length} al 100%</span></h2>
-        <div class="grid">${hs.map((h, i) => `<div class="hab ${clase(vals[i])} ${tieneObs(h, S.fPartida) ? 'obs' : ''}" onclick="ficha('${h.id}')">${esc(h.nombre)}<small>${Math.round(vals[i])}%</small></div>`).join('')}</div>`;
+      const hit = hitosNivel(n).map(x => `<div class="area ${vencida(x, pctUb(x)) ? 'venc' : ''}" onclick="ficha('${x.id}')" style="padding:6px"><span class="nom">⏱ ${HITO_TXT[x.tipo_hab] || esc(x.nombre)}<small>${tagEntrega(x, pctUb(x))}</small></span></div>`).join('');
+      return `<h2 class="niv"><span>Nivel ${n}</span><span>${Math.round(prom(vals))}% · ${term}/${hs.length} al 100%</span></h2>${hit}
+        <div class="grid">${hs.map((h, i) => `<div class="hab ${clase(vals[i])} ${tieneObs(h, S.fPartida) ? 'obs' : ''} ${atrasada(h) ? 'atras' : ''}" onclick="ficha('${h.id}')">${esc(h.nombre)}<small>${Math.round(vals[i])}%</small></div>`).join('')}</div>`;
     }).join('');
   } else {
     const zonas = {}; A.forEach(a => (zonas[a.zona] = zonas[a.zona] || []).push(a));
     cuerpo = Object.keys(zonas).map(z => {
       const vals = zonas[z].map(a => pctUb(a, S.fPartida));
       return `<h2 class="niv"><span>${esc(z)}</span><span>${Math.round(prom(vals))}%</span></h2>` +
-        zonas[z].map((a, i) => `<div class="area" onclick="ficha('${a.id}')"><span class="nom">${esc(a.nombre)}${tieneObs(a, S.fPartida) ? ' <span class="tag rojo">obs.</span>' : ''}<small>${tagEntrega(a, pctUb(a))}</small></span>${barra(vals[i])}</div>`).join('');
+        zonas[z].map((a, i) => `<div class="area ${vencida(a, pctUb(a)) ? 'venc' : ''}" onclick="ficha('${a.id}')"><span class="nom">${esc(a.nombre)}${tieneObs(a, S.fPartida) ? ' <span class="tag rojo">obs.</span>' : ''}<small>${tagEntrega(a, pctUb(a))}</small></span>${barra(vals[i])}</div>`).join('');
     }).join('');
   }
   $('#main').innerHTML = `
@@ -492,7 +510,7 @@ function vAvance() {
       <div class="seg">${[['HAB', 'Habitaciones'], ['AREA', 'Áreas comunes']].map(m => `<button class="${S.avModo === m[0] ? 'on' : ''}" onclick="S.avModo='${m[0]}';S.fPartida='';render()">${m[1]}</button>`).join('')}</div>
       <label>Ver partida</label>
       <select onchange="S.fPartida=this.value;render()"><option value="">Todas (promedio)</option>${psF.map(p => `<option value="${p.id}" ${p.id === S.fPartida ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select>
-      <div class="leyenda"><span><i class="c0"></i>0%</span><span><i class="c1"></i>1-49</span><span><i class="c2"></i>50-74</span><span><i class="c3"></i>75-99</span><span><i class="c4"></i>100</span><span>Toca para ver la ficha</span></div>
+      <div class="leyenda"><span><i class="c0"></i>0%</span><span><i class="c1"></i>1-49</span><span><i class="c2"></i>50-74</span><span><i class="c3"></i>75-99</span><span><i class="c4"></i>100</span>${S.avModo === 'HAB' ? '<span><i style="box-shadow:inset 0 0 0 2px #dc2626"></i>atrasada</span>' : ''}<span>Toca para ver la ficha</span></div>
       ${cuerpo}
     </div>
     ${S.avModo === 'HAB' && !S.fPartida ? resumenPartidas(H) : ''}`;
@@ -516,9 +534,12 @@ async function ficha(id) {
 function pintarFicha(ub, h) {
   const ps = partidasDe(ub.tipo);
   let html = `<div class="fila" style="align-items:flex-start"><div><h3 style="margin:0;color:var(--azul)">${ub.tipo === 'HAB' ? 'Habitación ' : ''}${esc(ub.nombre)}</h3>
-    <span class="muted">${ub.tipo === 'HAB' ? esc(ub.tipo_hab) + ' · Nivel ' + ub.nivel + (ub.par ? ' · connecting con ' + ub.par : '') : esc(ub.zona)}</span></div>
+    <span class="muted">${ub.tipo === 'HAB' ? esc(ub.tipo_hab) + ' · Nivel ' + ub.nivel + (ub.par ? ' · connecting con ' + ub.par : '') : ub.tipo === 'HITO' ? 'Todas las habitaciones del nivel ' + ub.nivel + ' · % = promedio del nivel' : esc(ub.zona)}</span></div>
     <div style="flex:none;font-size:26px;font-weight:700;color:var(--azul)">${Math.round(pctUb(ub))}%</div></div>`;
-  if (ub.tipo === 'AREA') {
+  if (ub.tipo === 'HAB' && hitosNivel(ub.nivel).length) {
+    html += `<div class="card" style="margin-top:10px;${atrasada(ub) ? 'background:#fee2e2' : ''}"><h3>Entregas del nivel ${ub.nivel}</h3>${hitosNivel(ub.nivel).map(x => `<p style="margin:4px 0">⏱ ${HITO_TXT[x.tipo_hab] || esc(x.nombre)} ${tagEntrega(x, pctUb(ub))}</p>`).join('')}</div>`;
+  }
+  if (ub.tipo === 'AREA' || ub.tipo === 'HITO') {
     const e = infoEntrega(ub);
     html += `<div class="card" style="margin-top:10px"><h3>Fechas de entrega</h3><table class="t">
       <tr><td>Original (no cambia)</td><td><b>${fCorta(e.orig)}</b></td></tr>
@@ -526,9 +547,10 @@ function pintarFicha(ub, h) {
       <tr><td>Recibida</td><td><b>${e.rec ? fCorta(e.rec) : 'pendiente'}</b></td></tr>
       <tr><td>Atraso vs original</td><td><b>${e.atrasoOrig ? e.atrasoOrig + ' días' : '0'}</b>${e.rec ? '' : ' (a hoy)'}</td></tr></table>
       ${esAdmin() ? `<div id="fEnt" style="margin-top:8px"><div class="fila"><button class="btn peq" onclick="formEntrega('${ub.id}','REPROGRAMADA')">Reprogramar</button>${e.rec ? `<button class="btn peq" onclick="formEntrega('${ub.id}','REABIERTA')">Reabrir</button>` : `<button class="btn peq" onclick="formEntrega('${ub.id}','RECIBIDA')">Marcar recibida</button>`}</div></div>` : ''}
-      ${h && h.entregas && h.entregas.length ? `<label>Historial de fechas</label><div class="tl">${h.entregas.slice().reverse().map(x => `<div><b>${{ REPROGRAMADA: 'Reprogramada', RECIBIDA: 'Recibida', REABIERTA: 'Reabierta' }[x.evento]}</b> ${x.fecha_anterior ? fCorta(x.fecha_anterior) + ' → ' : ''}${fCorta(x.fecha_nueva)}<br><span class="muted">${esc(x.motivo)} · ${esc(x.usuario)} · ${fHora(x.ts)}</span></div>`).join('')}</div>` : ''}
+      ${h && h.entregas && h.entregas.length ? `<label>Historial de fechas</label><div class="tl">${h.entregas.slice().reverse().map(x => `<div><b>${{ REPROGRAMADA: 'Reprogramada', RECIBIDA: 'Recibida', REABIERTA: 'Reabierta', ELIMINADA: 'Área eliminada', RESTAURADA: 'Área restaurada' }[x.evento]}</b> ${x.fecha_anterior ? fCorta(x.fecha_anterior) + ' → ' : ''}${fCorta(x.fecha_nueva)}<br><span class="muted">${esc(x.motivo)} · ${esc(x.usuario)} · ${fHora(x.ts)}</span></div>`).join('')}</div>` : ''}
     </div>`;
   }
+  if (ub.tipo === 'HITO') { abrirModal(html); return; }
   html += `<div class="card" style="margin-top:10px"><h3>Partidas</h3><table class="t">${ps.map(p => {
     const e = S.est[ub.id + '|' + p.id];
     return `<tr><td>${esc(p.nombre)}${e?.obs ? ' <span class="tag rojo">obs.</span>' : ''}</td><td style="white-space:nowrap">${barra(e?.pct || 0)}</td><td class="muted">${e ? fHora(e.ts) : ''}</td></tr>`;
@@ -628,7 +650,7 @@ function admUsuarios() {
   const rolesPermitidos = yo.rol === 'admin_general' ? ['admin_general', 'admin', 'usuario', 'lector'] : ['usuario', 'lector'];
   const e = S.edUsuario;
   const selRolRep = x => `<label>Rol en esta app</label><select id="uRol">${rolesPermitidos.map(r => `<option value="${r}" ${x.rol === r ? 'selected' : ''}>${ROL_TXT[r]}</option>`).join('')}</select>
-      <label>Correo diario</label><select id="uRep">${Object.keys(REP_TXT).map(r => `<option value="${r}" ${(x.reporte || 'ninguno') === r ? 'selected' : ''}>${REP_TXT[r]}</option>`).join('')}</select>`;
+      <label>Correo diario</label><select id="uRep">${['resumen', 'completo', 'obra', 'ninguno'].map(r => `<option value="${r}" ${(x.reporte === 'detallado' ? 'completo' : (x.reporte || 'ninguno')) === r ? 'selected' : ''}>${REP_TXT[r]}</option>`).join('')}</select>`;
   let form = '';
   if (e && e.id) {
     const bloqueado = yo.rol !== 'admin_general' && !['usuario', 'lector'].includes(e.rol);
@@ -711,13 +733,33 @@ async function guardarPartida() {
 }
 function admAreas() {
   const zonas = [...new Set(areas().map(a => a.zona))];
+  const eliminadas = S.datos.ubicaciones.filter(u => u.tipo === 'AREA' && !u.activa);
   return `<div class="card"><h3>Nueva área</h3>
     <label>Nombre</label><input id="aNom">
     <label>Zona</label><input id="aZon" list="zonas"><datalist id="zonas">${zonas.map(z => `<option value="${esc(z)}">`).join('')}</datalist>
     <label>Fecha de entrega comprometida (queda como original)</label><input id="aEnt" type="date">
     <p><button class="btn pri" onclick="guardarArea()">Agregar área</button></p></div>
     <div class="card"><h3>Áreas (${areas().length})</h3><p class="muted">Para reprogramar o marcar recibida, abre el área desde Avance → Áreas comunes.</p>
-    <table class="t">${areas().map(a => { const e = infoEntrega(a); return `<tr><td>${esc(a.nombre)}<br><span class="muted">${esc(a.zona)}</span></td><td class="muted">orig. ${fCorta(e.orig)}<br>vig. ${fCorta(e.vig)}</td><td><a href="#" onclick="ficha('${a.id}');return false">Abrir</a></td></tr>`; }).join('')}</table></div>`;
+    <table class="t">${areas().map(a => { const e = infoEntrega(a); return `<tr><td>${esc(a.nombre)}<br><span class="muted">${esc(a.zona)}</span></td><td class="muted">orig. ${fCorta(e.orig)}<br>vig. ${fCorta(e.vig)}</td><td><a href="#" onclick="ficha('${a.id}');return false">Abrir</a><br><a href="#" style="color:var(--rojo)" onclick="formEliminarArea('${a.id}');return false">Eliminar</a></td></tr>`; }).join('')}</table></div>
+    ${eliminadas.length ? `<div class="card"><h3>Áreas eliminadas (${eliminadas.length})</h3><p class="muted">No aparecen en la app, los cálculos ni los correos. Su historial se conserva.</p>
+    <table class="t">${eliminadas.map(a => `<tr><td>${esc(a.nombre)}<br><span class="muted">${esc(a.zona)}</span></td><td><a href="#" onclick="formEliminarArea('${a.id}',true);return false">Restaurar</a></td></tr>`).join('')}</table></div>` : ''}`;
+}
+function formEliminarArea(id, restaurar) {
+  const a = S.ubiMap[id];
+  abrirModal(`<h3>${restaurar ? 'Restaurar' : 'Eliminar'} área</h3><p><b>${esc(a.nombre)}</b> <span class="muted">· ${esc(a.zona)}</span></p>
+    <p class="muted">${restaurar ? 'Vuelve a aparecer en la app, los cálculos y los correos, con todo su historial.' : 'Deja de aparecer en la app, en el % de áreas comunes y en los correos. Lo registrado no se borra del Sheet y la puedes restaurar cuando quieras.'}</p>
+    <label>Motivo (obligatorio)</label><input id="elMotivo" placeholder="${restaurar ? 'Ej.: sí se construirá' : 'Ej.: no existirá en el proyecto final'}">
+    <div class="fila" style="margin-top:10px"><button class="btn ${restaurar ? 'pri' : 'rojo'}" onclick="eliminarArea('${id}',${!!restaurar})">${restaurar ? 'Restaurar' : 'Eliminar'}</button><button class="btn" onclick="cerrarModal()">Cancelar</button></div>`);
+}
+async function eliminarArea(id, restaurar) {
+  const motivo = $('#elMotivo').value.trim();
+  if (motivo.length < 3) return toast('Escribe el motivo');
+  try {
+    const r = await api('entrega', { ubicacion_id: id, evento: restaurar ? 'RESTAURADA' : 'ELIMINADA', motivo });
+    S.datos.ubicaciones = r.ubicaciones; S.datos.entregas = r.entregas; aplicarDatos(S.datos);
+    localStorage.setItem(LS.cache, JSON.stringify(S.datos));
+    cerrarModal(); toast(restaurar ? 'Área restaurada' : 'Área eliminada'); render();
+  } catch (e) { toast(e.servidor ? e.message : 'Necesitas señal'); }
 }
 async function guardarArea() {
   const d = { nombre: $('#aNom').value, zona: $('#aZon').value, entrega: $('#aEnt').value };
@@ -726,11 +768,38 @@ async function guardarArea() {
 }
 function admReportes() {
   const us = (S.datos.usuarios || []).filter(u => u.activo && u.reporte !== 'ninguno' && u.correo);
-  return `<div class="card"><h3>Correo diario · 6:00 p. m.</h3><p class="muted">Cada usuario recibe el formato asignado en su ficha (pestaña Usuarios).</p>
-    <table class="t">${us.map(u => `<tr><td>${esc(u.nombre)}</td><td class="muted">${esc(u.correo)}</td><td><span class="tag">${REP_TXT[u.reporte]}</span></td></tr>`).join('') || '<tr><td class="muted">Nadie recibe el correo todavía.</td></tr>'}</table></div>
-    <div class="card"><h3>Vista previa</h3><div class="fila"><select id="rFmt">${['resumen', 'completo', 'detallado'].map(f => `<option value="${f}">${REP_TXT[f]}</option>`).join('')}</select>
-    <button class="btn" style="flex:none" onclick="verPreview()">Ver</button><button class="btn" style="flex:none" onclick="probarCorreo()">Enviarme prueba</button></div>
-    ${S.preview ? `<iframe sandbox srcdoc="${esc(S.preview)}"></iframe>` : ''}</div>`;
+  const ds = S.datos.destinatarios || [];
+  const ed = S.edDest;
+  const selFmt = (id, v) => `<select id="${id}">${['resumen', 'completo', 'obra'].map(f => `<option value="${f}" ${(v === 'detallado' ? 'completo' : v) === f ? 'selected' : ''}>${REP_TXT[f]}</option>`).join('')}</select>`;
+  return `<div class="card"><h3>Correo diario · 6:00 p. m.</h3>
+    <p class="muted"><b>Usuarios de la app</b>: el formato se cambia en su ficha (pestaña Usuarios).</p>
+    ${us.map(u => `<div class="dest"><b>${esc(u.nombre)}</b> <span class="tag">${REP_TXT[u.reporte]}</span><br><span class="muted">${esc(u.correo)}</span></div>`).join('') || '<p class="muted">Ningún usuario recibe el correo.</p>'}
+    <p class="muted" style="margin-top:14px"><b>Solo correo</b>: personas que reciben el reporte pero no entran a la app (no se crean en el Maestro).</p>
+    ${ds.map(d => `<div class="dest" style="${d.activo ? '' : 'opacity:.5'}"><b>${esc(d.nombre || d.correo)}</b> <span class="tag">${REP_TXT[d.reporte]}</span>${d.activo ? '' : ' <span class="tag">pausado</span>'}<br><span class="muted">${esc(d.correo)}</span>
+      <div><a href="#" onclick='S.edDest=${JSON.stringify(d).replace(/'/g, "&#39;")};render();return false'>Editar</a> · <a href="#" style="color:var(--rojo)" onclick="quitarDest('${d.id}');return false">Quitar</a></div></div>`).join('') || '<p class="muted">Nadie todavía.</p>'}
+    ${ed ? `<div class="card" style="background:#f8fafc;margin-top:10px"><h3>${ed.id ? 'Editar' : 'Agregar'} destinatario</h3>
+      <label>Nombre (opcional)</label><input id="dNom" value="${esc(ed.nombre || '')}" placeholder="Ej.: Juan Pérez · Supervisor BIPG">
+      <label>Correo</label><input id="dCor" type="email" value="${esc(ed.correo || '')}" placeholder="nombre@empresa.com" autocapitalize="off">
+      <label>Qué correo recibe</label>${selFmt('dFmt', ed.reporte || 'resumen')}
+      ${ed.id ? `<label style="display:flex;gap:8px;align-items:center;color:#111"><input type="checkbox" id="dAct" style="width:22px;height:22px" ${ed.activo !== false ? 'checked' : ''}> Activo (desmarca para pausarlo)</label>` : ''}
+      <div class="fila" style="margin-top:10px"><button class="btn pri" onclick="guardarDest()">Guardar</button><button class="btn" onclick="S.edDest=null;render()">Cancelar</button></div></div>`
+      : `<p><button class="btn pri" onclick="S.edDest={reporte:'resumen',activo:true};render()">+ Agregar correo</button></p>`}
+  </div>
+  <div class="card"><h3>Los 3 tipos de correo</h3>${['resumen', 'completo', 'obra'].map(f => `<p style="margin:8px 0"><b>${REP_TXT[f]}</b><br><span class="muted">${REP_DESC[f]}</span></p>`).join('')}</div>
+  <div class="card"><h3>Vista previa</h3>${selFmt('rFmt', S.prevFmt || 'resumen')}
+    <div class="fila" style="margin-top:8px"><button class="btn" onclick="verPreview()">Ver</button><button class="btn" onclick="probarCorreo()">Enviarme prueba</button></div>
+    ${S.preview ? `<iframe id="prevIfr" sandbox="allow-same-origin" srcdoc="${esc(S.preview)}" onload="this.style.height=(this.contentDocument.body.scrollHeight+30)+'px'"></iframe>` : ''}</div>`;
+}
+async function guardarDest() {
+  const d = { id: S.edDest.id, nombre: $('#dNom').value, correo: $('#dCor').value.trim(), reporte: $('#dFmt').value, activo: $('#dAct') ? $('#dAct').checked : true };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.correo)) return toast('Revisa el correo');
+  try { const r = await api('destinatario_guardar', { destinatario: d }); S.datos.destinatarios = r.destinatarios; S.edDest = null; toast('Guardado'); render(); }
+  catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); }
+}
+async function quitarDest(id) {
+  if (!confirm('¿Quitar este correo de la lista? Dejará de recibir el reporte.')) return;
+  try { const r = await api('destinatario_quitar', { id }); S.datos.destinatarios = r.destinatarios; toast('Quitado'); render(); }
+  catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); }
 }
 function admFallos() {
   if (!S.fallosSrv) { S.fallosSrv = 'cargando'; api('fallos').then(r => { S.fallosSrv = r.fallos; render(); }).catch(x => { S.fallosSrv = { error: x.message }; render(); }); }
@@ -768,7 +837,7 @@ async function reiniciarPrueba() {
   try { const d = await api('reiniciar_prueba'); S.cola = []; guardarCola(); localStorage.setItem(LS.cache, JSON.stringify(d)); aplicarDatos(d); toast('Entorno de prueba reiniciado'); render(); }
   catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); }
 }
-async function verPreview() { try { S.preview = (await api('reporte_preview', { formato: $('#rFmt').value })).html; render(); } catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); } }
+async function verPreview() { S.prevFmt = $('#rFmt').value; try { S.preview = (await api('reporte_preview', { formato: $('#rFmt').value })).html; render(); } catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); } }
 async function probarCorreo() { try { const r = await api('reporte_prueba', { formato: $('#rFmt').value }); toast('Prueba enviada a ' + r.enviado_a); } catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); } }
 
 iniciar();
