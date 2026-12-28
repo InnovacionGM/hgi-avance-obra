@@ -137,7 +137,7 @@ const API_URL_REAL = 'https://script.google.com/macros/s/AKfycbyuj_DauBbE9_hW0l6
 // Entorno de prueba: copia del Sheet con MODO=PRUEBA. Se elige en la pantalla de entrada (o con ?prueba).
 const API_URL_PRUEBA = 'https://script.google.com/macros/s/AKfycbze99vo9s-nQHHfzNFM9e8MAWeiU0vonyMGYOw2gmvcwO28h8oS3iYySkz1Tvlz0zlF/exec';
 let PRUEBA = false, API_URL = API_URL_REAL, LS = {};
-const VERSION = '1.9.2';
+const VERSION = '2.0';
 const TIEMPO_LIMITE = 30000; // si el servidor no responde en 30 s se trata como "sin señal" y la app sigue
 
 /* ---------------- registro de fallos (diagnóstico) ---------------- */
@@ -244,10 +244,17 @@ const areas = () => todasAreas().filter(u => !esEquipo(u));
 const equipos = () => todasAreas().filter(esEquipo);
 const ubsDeModo = m => m === 'EQUIPO' ? equipos() : areas();
 const MODOS = () => [['HAB', 'Habitaciones'], ['AREA', 'Áreas comunes']].concat(equipos().length ? [['EQUIPO', 'Equipos']] : []);
+// Tipos de área (v2.0): cada área tiene un tipo y cada partida de áreas la lista de tipos a los que aplica (sin lista = Interiores)
+const TIPOS_AREA = { INTERIOR: 'Interiores', AZOTEA: 'Azoteas', EXTERIOR: 'Exteriores', JARDIN: 'Jardinería', FACHADA: 'Fachada',
+  AGUA: 'Agua (piscinas, aljibes)', PCI: 'Contraincendio', ASCENSOR: 'Ascensores', CAMARA: 'Cámaras frigoríficas', CHUTE: 'Laundry chute',
+  MURO: 'Muro/verja perimetral', ACCESO: 'Accesos perimetrales' };
+const tipoArea = ub => TIPOS_AREA[String(ub.tipo_hab || '').toUpperCase()] ? String(ub.tipo_hab).toUpperCase() : 'INTERIOR';
+const tiposDe = p => String(p.tipos || '').split(',').map(t => t.trim().toUpperCase()).filter(t => TIPOS_AREA[t]);
 // Igual que aplicaA_ del servidor: tipo + zonas ("Azotea" = solo esa zona; "-Azotea" = todas menos esa)
 function aplicaA(p, ub) {
   if (!p || p.activa === false) return false;
-  let ok = ub.tipo === 'HAB' ? (p.aplica === 'HAB' || p.aplica === 'AMBAS') : esEquipo(ub) ? p.aplica === 'EQUIPO' : ub.tipo === 'AREA' ? (p.aplica === 'AREA' || p.aplica === 'AMBAS') : false;
+  let ok = ub.tipo === 'HAB' ? (p.aplica === 'HAB' || p.aplica === 'AMBAS') : esEquipo(ub) ? p.aplica === 'EQUIPO'
+    : ub.tipo === 'AREA' ? (p.aplica === 'AREA' || p.aplica === 'AMBAS') && (tiposDe(p).length ? tiposDe(p).includes(tipoArea(ub)) : tipoArea(ub) === 'INTERIOR') : false;
   if (!ok || ub.tipo === 'HAB') return ok;
   const zs = String(p.zonas || '').split(',').map(z => z.trim().toLowerCase()).filter(Boolean), z = String(ub.zona).trim().toLowerCase(), nom = String(ub.nombre).trim().toLowerCase();
   const cumple = t => t === z || nom.startsWith(t); // zona exacta o inicio del nombre del área
@@ -427,7 +434,7 @@ function vAnotar() {
   const seleccion = [...S.sel].map(id => S.ubiMap[id]).filter(Boolean);
   // Áreas/equipos: siempre se ven todos; la lista de partidas se ajusta a lo seleccionado (solo las que aplican a todos)
   const ps = partidasAnotar(seleccion);
-  if (!ps.find(p => p.id === S.partida)) S.partida = (S.modo !== 'HAB' && seleccion.length) ? '' : (ps[0]?.id || '');
+  if (!ps.find(p => p.id === S.partida)) S.partida = S.modo !== 'HAB' ? (seleccion.length && ps.length === 1 ? ps[0].id : '') : (ps[0]?.id || '');
   let selector = '';
   if (S.modo === 'HAB') {
     const niveles = [...new Set(habs().map(h => h.nivel))].sort();
@@ -439,31 +446,36 @@ function vAnotar() {
   } else {
     const pa = S.parMap[S.partida];
     const zonas = {}; ubsDeModo(S.modo).forEach(a => (zonas[a.zona] = zonas[a.zona] || []).push(a));
-    const aviso = !ps.length ? `<p class="muted" style="color:var(--rojo)">Las áreas elegidas no comparten ninguna partida. Anótalas por separado.</p>`
-      : (seleccion.length && !S.partida ? `<p class="muted" style="color:var(--ambar)">Elige en el paso 1 una de las partidas de ${seleccion.length === 1 ? esc(seleccion[0].nombre) : 'las áreas elegidas'}.</p>` : '');
+    const aviso = seleccion.length && !ps.length ? `<p class="muted" style="color:var(--rojo)">Las áreas elegidas no comparten ninguna partida. Anótalas por separado.</p>` : '';
     selector = aviso + Object.keys(zonas).map(z => `<h2 class="niv">${esc(z)}</h2>` + zonas[z].map(a => {
-      const ap = !pa || aplicaA(pa, a), p = ap && pa ? pctUb(a, S.partida) : pctUb(a);
-      return `<div class="area ${S.sel.has(a.id) ? 'sel' : ''} ${ap ? '' : 'na'} ${vencida(a, pctUb(a)) ? 'venc' : ''}" onclick="toggleSel('${a.id}')"><span class="chk">${S.sel.has(a.id) ? '✓' : ''}</span><span class="nom">${esc(a.nombre)}${ap ? '' : '<small>No lleva esta partida · toca para elegir la suya</small>'}</span>${barra(p)}</div>`; }).join('')).join('');
+      // Sin selección: % general del área. Con selección, las que no comparten partidas con lo elegido se ven atenuadas.
+      const ap = !seleccion.length || S.sel.has(a.id) || partidasAnotar(seleccion.concat([a])).length > 0, p = pctUb(a);
+      return `<div class="area ${S.sel.has(a.id) ? 'sel' : ''} ${ap ? '' : 'na'} ${vencida(a, pctUb(a)) ? 'venc' : ''}" onclick="toggleSel('${a.id}')"><span class="chk">${S.sel.has(a.id) ? '✓' : ''}</span><span class="nom">${esc(a.nombre)}${ap ? '' : '<small>Otras partidas: anótala por separado</small>'}</span>${barra(p)}</div>`; }).join('')).join('');
   }
   const pctTxt = S.pct === null ? 'una nota (sin cambiar el %)' : S.pct + '%';
   const nombres = seleccion.map(x => x.nombre);
   const bajan = seleccion.filter(x => S.partida && S.pct !== null && pctUb(x, S.partida) > S.pct).map(x => x.nombre);
-  $('#main').innerHTML = `
-    <div class="card">
-      <div class="seg">${MODOS().map(m => `<button class="${S.modo === m[0] ? 'on' : ''}" onclick="cambiarModo('${m[0]}')">${m[1]}</button>`).join('')}</div>
-      <label>1 · Partida</label>
-      <select onchange="S.partida=this.value;render()">${S.partida ? '' : `<option value="" selected disabled>${ps.length ? '— Elige la partida —' : '— Sin partidas en común —'}</option>`}${ps.map(p => `<option value="${p.id}" ${p.id === S.partida ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select>
-      <label>2 · Avance</label>
+  const esHab = S.modo === 'HAB';
+  const cardSel = `<div class="card"><h3>${esHab ? '3' : '1'} · ${{ HAB: 'Habitaciones', AREA: 'Áreas', EQUIPO: 'Equipos' }[S.modo]} <span class="muted">(${S.sel.size} seleccionadas)</span></h3>
+      <div class="leyenda"><span><i class="c0"></i>0%</span><span><i class="c1"></i>25</span><span><i class="c2"></i>50</span><span><i class="c3"></i>75</span><span><i class="c4"></i>100</span><span><i style="background:#111;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px #111"></i>observación</span></div>
+      ${!esHab && seleccion.length ? `<div class="fila" style="margin-bottom:8px"><button class="btn peq" onclick="S.sel.clear();render()">Limpiar selección</button></div>` : ''}
+      ${selector}</div>`;
+  const selPartida = (!esHab && !seleccion.length) ? `<p class="muted">Primero toca una o varias áreas en la lista de arriba: aquí aparecerán solo sus partidas.</p>`
+    : `<select id="selPartida" onchange="S.partida=this.value;render()">${S.partida ? '' : `<option value="" selected disabled>${ps.length ? '— Elige la partida —' : '— Sin partidas en común —'}</option>`}${ps.map(p => `<option value="${p.id}" ${p.id === S.partida ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select>`;
+  const cardPartida = `<div class="card" id="cardPartida">
+      ${esHab ? '' : `<h3>${seleccion.length === 1 ? esc(seleccion[0].nombre) : seleccion.length ? seleccion.length + ' seleccionadas' : 'Partida y avance'}</h3>`}
+      <label>${esHab ? '1' : '2'} · Partida</label>${selPartida}
+      <label>${esHab ? '2' : '3'} · Avance</label>
       <div class="pcts">${PCTS.map(p => `<button class="${S.pct === p ? 'on' : ''}" onclick="S.pct=${p};render()">${p}</button>`).join('')}<button class="${S.pct === null ? 'on' : ''}" style="font-size:12px" onclick="S.pct=null;render()">Solo nota</button></div>
       <label style="display:flex;gap:8px;align-items:center;margin-top:10px;color:#111"><input type="checkbox" style="width:22px;height:22px" ${S.obs ? 'checked' : ''} onchange="S.obs=this.checked;render()"> Con observación / bloqueado</label>
-    </div>
-    <div class="card"><h3>3 · ${{ HAB: 'Habitaciones', AREA: 'Áreas', EQUIPO: 'Equipos' }[S.modo]} <span class="muted">(${S.sel.size} seleccionadas)</span></h3>
-      <div class="leyenda"><span><i class="c0"></i>0%</span><span><i class="c1"></i>25</span><span><i class="c2"></i>50</span><span><i class="c3"></i>75</span><span><i class="c4"></i>100</span><span><i style="background:#111;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px #111"></i>observación</span></div>
-      ${selector}</div>
+    </div>`;
+  $('#main').innerHTML = `
+    <div class="card"><div class="seg">${MODOS().map(m => `<button class="${S.modo === m[0] ? 'on' : ''}" onclick="cambiarModo('${m[0]}')">${m[1]}</button>`).join('')}</div></div>
+    ${esHab ? cardPartida + cardSel : cardSel + cardPartida}
     <div class="card">
       <label>4 · Nota ${S.obs || S.pct === null ? '(obligatoria)' : '(opcional)'}</label>
       <textarea id="nota" placeholder="Ej.: instalando ductos, falta material de extracción" oninput="S.nota=this.value">${esc(S.nota)}</textarea>
-      <div class="resumen">${S.sel.size ? `Se registrará <b>${pctTxt}</b> de <b>${esc(S.parMap[S.partida]?.nombre || '(elige la partida)')}</b> en <b>${S.sel.size}</b>: ${esc(nombres.slice(0, 30).join(', '))}${nombres.length > 30 ? '…' : ''}` : 'Elige avance y al menos una ubicación.'}
+      <div class="resumen">${S.sel.size ? `Se registrará <b>${pctTxt}</b> de <b>${esc(S.parMap[S.partida]?.nombre || '(elige la partida)')}</b> en <b>${S.sel.size}</b>: ${esc(nombres.slice(0, 30).join(', '))}${nombres.length > 30 ? '…' : ''}` : (esHab ? 'Elige avance y al menos una ubicación.' : 'Toca al menos un área.')}
         ${bajan.length ? `<br><span style="color:var(--ambar)">Atención: baja el avance registrado en ${esc(bajan.join(', '))}.</span>` : ''}</div>
       <button class="btn pri" style="width:100%" onclick="guardar()" ${S.sel.size && S.partida && (S.pct !== null || S.obs || S.nota.trim()) ? '' : 'disabled'}>Guardar anotación</button>
       ${S.errores.length ? `<p class="muted" style="color:var(--rojo)">${S.errores.length} lote(s) rechazados por el servidor. <a href="#" onclick="verErrores();return false">Ver</a></p>` : ''}
@@ -474,7 +486,12 @@ function partidasAnotar(seleccion) {
   return S.modo === 'HAB' || !seleccion.length ? todas : todas.filter(p => seleccion.every(u => aplicaA(p, u)));
 }
 function cambiarModo(m) { S.modo = m; S.sel.clear(); S.partida = ''; render(); }
-function toggleSel(id) { S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); render(); }
+function toggleSel(id) {
+  const nueva = !S.sel.has(id);
+  nueva ? S.sel.add(id) : S.sel.delete(id); render();
+  // Áreas: al elegir la primera, baja a la partida para que no haya que buscarla
+  if (nueva && S.modo !== 'HAB' && S.sel.size === 1) $('#cardPartida')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 function todoNivel() { habs().filter(h => h.nivel === S.nivel).forEach(h => S.sel.add(h.id)); render(); }
 function parsearRango(txt) {
   const out = [], malos = [];
@@ -752,7 +769,9 @@ function admPartidas() {
   const zonasTodas = [...new Set(todasAreas().map(a => a.zona))].sort();
   return `${e ? `<div class="card"><h3>${e.id ? 'Editar partida' : 'Nueva partida'}</h3>
       <label>Nombre</label><input id="pNom" value="${esc(e.nombre || '')}">
-      <label>Aplica a</label><select id="pApl">${Object.keys(ap).map(k => `<option value="${k}" ${e.aplica === k ? 'selected' : ''}>${ap[k]}</option>`).join('')}</select>
+      <label>Aplica a</label><select id="pApl" onchange="$('#pTiposBox').style.display=(this.value==='AREA'||this.value==='AMBAS')?'':'none'">${Object.keys(ap).map(k => `<option value="${k}" ${e.aplica === k ? 'selected' : ''}>${ap[k]}</option>`).join('')}</select>
+      <div id="pTiposBox" style="${e.aplica === 'AREA' || e.aplica === 'AMBAS' ? '' : 'display:none'}"><label>Tipos de área donde aplica</label>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">${Object.keys(TIPOS_AREA).map(k => `<label style="display:flex;gap:6px;align-items:center;color:#111;margin:0;font-size:13px"><input type="checkbox" class="pTipo" value="${k}" style="width:20px;height:20px" ${(tiposDe(e).length ? tiposDe(e).includes(k) : k === 'INTERIOR') ? 'checked' : ''}> ${TIPOS_AREA[k]}</label>`).join('')}</div></div>
       <label>Solo en estas zonas (opcional)</label><input id="pZon" value="${esc(e.zonas || '')}" placeholder="Vacío = todas. Ej.: Azotea · o -Azotea para excluirla">
       <p class="muted" style="font-size:12px">Zonas: ${zonasTodas.map(esc).join(', ')}. Separa con comas. También vale el inicio del nombre de un área (ej. "Muro/verja perimetral"). Con "-" delante se excluye.</p>
       <label>Posición en la lista</label><input id="pOrd" type="number" min="1" value="${e.orden || ''}" placeholder="Vacío = al final">
@@ -761,10 +780,12 @@ function admPartidas() {
       <p class="muted">Desactivar una partida la saca de los cálculos sin borrar su historial.</p>
       <div class="fila"><button class="btn pri" onclick="guardarPartida()">Guardar</button><button class="btn" onclick="S.edPartida=null;render()">Cancelar</button></div></div>` : ''}
     <div class="card"><div class="fila"><h3 style="margin:0">Partidas</h3><button class="btn pri peq" style="flex:none" onclick="S.edPartida={aplica:'HAB',activa:true};render()">+ Nueva</button></div>
-    <table class="t">${S.datos.partidas.map(p => `<tr style="${p.activa ? '' : 'opacity:.5'}"><td>${p.orden}</td><td>${esc(p.nombre)}${p.zonas ? `<br><span class="muted" style="font-size:12px">zonas: ${esc(p.zonas)}</span>` : ''}</td><td><span class="tag">${ap[p.aplica] || p.aplica}</span></td><td><a href="#" onclick='S.edPartida=${JSON.stringify(p).replace(/'/g, "&#39;")};render();return false'>Editar</a></td></tr>`).join('')}</table></div>`;
+    <table class="t">${S.datos.partidas.map(p => `<tr style="${p.activa ? '' : 'opacity:.5'}"><td>${p.orden}</td><td>${esc(p.nombre)}${(p.aplica === 'AREA' || p.aplica === 'AMBAS') ? `<br><span class="muted" style="font-size:12px">${(tiposDe(p).length ? tiposDe(p) : ['INTERIOR']).map(t => TIPOS_AREA[t]).join(', ')}</span>` : ''}${p.zonas ? `<br><span class="muted" style="font-size:12px">zonas: ${esc(p.zonas)}</span>` : ''}</td><td><span class="tag">${ap[p.aplica] || p.aplica}</span></td><td><a href="#" onclick='S.edPartida=${JSON.stringify(p).replace(/'/g, "&#39;")};render();return false'>Editar</a></td></tr>`).join('')}</table></div>`;
 }
 async function guardarPartida() {
-  const d = { id: S.edPartida.id, nombre: $('#pNom').value, aplica: $('#pApl').value, orden: $('#pOrd').value, activa: $('#pAct').checked, zonas: $('#pZon').value };
+  const d = { id: S.edPartida.id, nombre: $('#pNom').value, aplica: $('#pApl').value, orden: $('#pOrd').value, activa: $('#pAct').checked, zonas: $('#pZon').value,
+    tipos: [...document.querySelectorAll('.pTipo:checked')].map(x => x.value) };
+  if ((d.aplica === 'AREA' || d.aplica === 'AMBAS') && !d.tipos.length) return toast('Marca al menos un tipo de área');
   try { const r = await api('partida_guardar', { partida: d }); S.datos.partidas = r.partidas; aplicarDatos(S.datos); S.edPartida = null; toast('Partida guardada'); render(); }
   catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); }
 }
@@ -773,14 +794,29 @@ function admAreas() {
   const eliminadas = S.datos.ubicaciones.filter(u => u.tipo === 'AREA' && !u.activa);
   return `<div class="card"><h3>Nueva área</h3>
     <label>Nombre</label><input id="aNom">
-    <label>Tipo</label><select id="aPer"><option value="">Área (obra civil, acabados…)</option><option value="EQUIPO">Equipo (suministro, montaje, pruebas…)</option></select>
+    <label>Tipo (define sus partidas)</label>${selTipo('aPer', 'INTERIOR')}
     <label>Zona</label><input id="aZon" list="zonas"><datalist id="zonas">${zonas.map(z => `<option value="${esc(z)}">`).join('')}</datalist>
     <label>Fecha de entrega comprometida (queda como original)</label><input id="aEnt" type="date">
     <p><button class="btn pri" onclick="guardarArea()">Agregar área</button></p></div>
     <div class="card"><h3>Áreas y equipos (${areas().length} + ${equipos().length})</h3><p class="muted">Para reprogramar o marcar recibida, abre el área desde Avance → Áreas comunes.</p>
-    <table class="t">${todasAreas().map(a => { const e = infoEntrega(a); return `<tr><td>${esc(a.nombre)}${esEquipo(a) ? ' <span class="tag">equipo</span>' : ''}<br><span class="muted">${esc(a.zona)}</span></td><td class="muted">orig. ${fCorta(e.orig)}<br>vig. ${fCorta(e.vig)}</td><td><a href="#" onclick="ficha('${a.id}');return false">Abrir</a><br><a href="#" style="color:var(--rojo)" onclick="formEliminarArea('${a.id}');return false">Eliminar</a></td></tr>`; }).join('')}</table></div>
+    <table class="t">${todasAreas().map(a => { const e = infoEntrega(a); return `<tr><td>${esc(a.nombre)} <span class="tag">${esEquipo(a) ? 'equipo' : esc(TIPOS_AREA[tipoArea(a)])}</span><br><span class="muted">${esc(a.zona)}</span></td><td class="muted">orig. ${fCorta(e.orig)}<br>vig. ${fCorta(e.vig)}</td><td><a href="#" onclick="ficha('${a.id}');return false">Abrir</a><br><a href="#" onclick="formTipoArea('${a.id}');return false">Tipo</a><br><a href="#" style="color:var(--rojo)" onclick="formEliminarArea('${a.id}');return false">Eliminar</a></td></tr>`; }).join('')}</table></div>
     ${eliminadas.length ? `<div class="card"><h3>Áreas eliminadas (${eliminadas.length})</h3><p class="muted">No aparecen en la app, los cálculos ni los correos. Su historial se conserva.</p>
     <table class="t">${eliminadas.map(a => `<tr><td>${esc(a.nombre)}<br><span class="muted">${esc(a.zona)}</span></td><td><a href="#" onclick="formEliminarArea('${a.id}',true);return false">Restaurar</a></td></tr>`).join('')}</table></div>` : ''}`;
+}
+const selTipo = (id, v) => `<select id="${id}">${Object.keys(TIPOS_AREA).map(k => `<option value="${k}" ${v === k ? 'selected' : ''}>${TIPOS_AREA[k]}</option>`).join('')}<option value="EQUIPO" ${v === 'EQUIPO' ? 'selected' : ''}>Equipo (suministro, montaje, pruebas…)</option></select>`;
+function formTipoArea(id) {
+  const a = S.ubiMap[id], ps = t => S.datos.partidas.filter(p => p.activa && aplicaA(p, Object.assign({}, a, { tipo_hab: t === 'INTERIOR' ? '' : t }))).map(p => p.nombre).join(' · ');
+  abrirModal(`<h3>Tipo de área</h3><p><b>${esc(a.nombre)}</b> <span class="muted">· ${esc(a.zona)}</span></p>
+    <label>Tipo</label>${selTipo('tArea', esEquipo(a) ? 'EQUIPO' : tipoArea(a))}
+    <p class="muted" id="tPs">Partidas: ${esc(ps(esEquipo(a) ? 'EQUIPO' : tipoArea(a)))}</p>
+    <p class="muted">Lo ya anotado no se borra. Si el tipo nuevo no lleva alguna partida, esa anotación deja de contar en el % (y vuelve si regresas al tipo anterior).</p>
+    <div class="fila" style="margin-top:10px"><button class="btn pri" onclick="guardarTipoArea('${id}')">Guardar</button><button class="btn" onclick="cerrarModal()">Cancelar</button></div>`);
+  $('#tArea').onchange = e => { $('#tPs').textContent = 'Partidas: ' + ps(e.target.value); };
+}
+async function guardarTipoArea(id) {
+  const a = S.ubiMap[id];
+  try { const r = await api('area_guardar', { area: { id, nombre: a.nombre, zona: a.zona, perfil: $('#tArea').value } }); S.datos.ubicaciones = r.ubicaciones; aplicarDatos(S.datos); cerrarModal(); toast('Tipo guardado'); render(); }
+  catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); }
 }
 function formEliminarArea(id, restaurar) {
   const a = S.ubiMap[id];
