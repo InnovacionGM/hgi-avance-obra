@@ -136,7 +136,7 @@ const API_URL_REAL = 'https://script.google.com/macros/s/AKfycbyuj_DauBbE9_hW0l6
 // Entorno de prueba: copia del Sheet con MODO=PRUEBA. Se elige en la pantalla de entrada (o con ?prueba).
 const API_URL_PRUEBA = 'https://script.google.com/macros/s/AKfycbze99vo9s-nQHHfzNFM9e8MAWeiU0vonyMGYOw2gmvcwO28h8oS3iYySkz1Tvlz0zlF/exec';
 let PRUEBA = false, API_URL = API_URL_REAL, LS = {};
-const VERSION = '1.9';
+const VERSION = '1.9.1';
 const TIEMPO_LIMITE = 30000; // si el servidor no responde en 30 s se trata como "sin señal" y la app sigue
 
 /* ---------------- registro de fallos (diagnóstico) ---------------- */
@@ -248,9 +248,10 @@ function aplicaA(p, ub) {
   if (!p || p.activa === false) return false;
   let ok = ub.tipo === 'HAB' ? (p.aplica === 'HAB' || p.aplica === 'AMBAS') : esEquipo(ub) ? p.aplica === 'EQUIPO' : ub.tipo === 'AREA' ? (p.aplica === 'AREA' || p.aplica === 'AMBAS') : false;
   if (!ok || ub.tipo === 'HAB') return ok;
-  const zs = String(p.zonas || '').split(',').map(z => z.trim().toLowerCase()).filter(Boolean), z = String(ub.zona).trim().toLowerCase();
+  const zs = String(p.zonas || '').split(',').map(z => z.trim().toLowerCase()).filter(Boolean), z = String(ub.zona).trim().toLowerCase(), nom = String(ub.nombre).trim().toLowerCase();
+  const cumple = t => t === z || nom.startsWith(t); // zona exacta o inicio del nombre del área
   const incl = zs.filter(x => x[0] !== '-'), excl = zs.filter(x => x[0] === '-').map(x => x.slice(1).trim());
-  return (!incl.length || incl.includes(z)) && !excl.includes(z);
+  return (!incl.length || incl.some(cumple)) && !excl.some(cumple);
 }
 const partidasUb = ub => S.datos.partidas.filter(p => p.activa && aplicaA(p, ub));
 // Hitos por nivel de habitaciones (cronograma BIPG: desbloqueo con luz y agua / con muebles)
@@ -740,7 +741,7 @@ function admPartidas() {
       <label>Nombre</label><input id="pNom" value="${esc(e.nombre || '')}">
       <label>Aplica a</label><select id="pApl">${Object.keys(ap).map(k => `<option value="${k}" ${e.aplica === k ? 'selected' : ''}>${ap[k]}</option>`).join('')}</select>
       <label>Solo en estas zonas (opcional)</label><input id="pZon" value="${esc(e.zonas || '')}" placeholder="Vacío = todas. Ej.: Azotea · o -Azotea para excluirla">
-      <p class="muted" style="font-size:12px">Zonas: ${zonasTodas.map(esc).join(', ')}. Separa con comas. Con "-" delante se excluye esa zona.</p>
+      <p class="muted" style="font-size:12px">Zonas: ${zonasTodas.map(esc).join(', ')}. Separa con comas. También vale el inicio del nombre de un área (ej. "Muro/verja perimetral"). Con "-" delante se excluye.</p>
       <label>Posición en la lista</label><input id="pOrd" type="number" min="1" value="${e.orden || ''}" placeholder="Vacío = al final">
       <p class="muted" style="font-size:12px">Si pones un número ocupado, esa partida y las siguientes bajan un lugar.</p>
       <label style="display:flex;gap:8px;align-items:center;color:#111"><input type="checkbox" id="pAct" style="width:22px;height:22px" ${e.activa !== false ? 'checked' : ''}> Activa</label>
