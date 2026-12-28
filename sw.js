@@ -1,7 +1,7 @@
 // Service worker: permite abrir la app sin señal. La API (POST a Apps Script) no se cachea.
 // v3: si la red tarda más de 5 s se usa la copia guardada (evita la pantalla en blanco con señal débil)
 //     y nunca se guarda una respuesta con error.
-const CACHE = 'hgi-obra-v11';
+const CACHE = 'hgi-obra-v12';
 const ARCHIVOS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './logo-blanco.png', './logo-color.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });

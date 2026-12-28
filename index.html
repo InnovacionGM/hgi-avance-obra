@@ -101,6 +101,15 @@ table.t td,table.t th{padding:6px 4px;word-break:break-word;border-bottom:1px so
 .login{max-width:360px;margin:12vh auto;text-align:center}
 .login input{text-align:center;font-size:24px;letter-spacing:6px}
 h2.niv{font-size:14px;margin:14px 0 6px;display:flex;justify-content:space-between;color:var(--azul)}
+.zona{border:1px solid #e5e7eb;border-radius:10px;margin:8px 0;overflow:hidden}
+.zona>button.zh{width:100%;display:flex;align-items:center;gap:8px;padding:11px 10px;background:#f8fafc;border:0;cursor:pointer;text-align:left;font:inherit;color:var(--azul)}
+.zona.abierta>button.zh{background:#eef4fb;border-bottom:1px solid #e5e7eb}
+.zh .fl{font-size:14px;width:16px;flex:none;transition:transform .15s}.zona.abierta .zh .fl{transform:rotate(90deg)}
+.zh .zn{flex:1;font-weight:600;font-size:14px}.zh .zn small{display:block;font-weight:400;color:var(--gris);font-size:12px}
+.zh .zp{font-weight:700;font-size:14px}.zh .zs{background:var(--azul);color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;font-weight:600}
+.zona .zc{padding:0 6px}
+.busca{position:relative;margin:6px 0 4px}.busca input{padding-left:34px}.busca span{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--gris)}
+.busca button{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;font-size:18px;color:var(--gris);cursor:pointer}
 iframe{width:100%;min-height:60vh;border:1px solid var(--borde);border-radius:8px;margin-top:10px}
 .dest{padding:8px 0;border-bottom:1px solid var(--borde);overflow-wrap:anywhere}
 #falla{display:none;position:fixed;left:8px;right:8px;bottom:70px;z-index:60;background:#b91c1c;color:#fff;padding:10px 12px;border-radius:10px;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
@@ -137,7 +146,7 @@ const API_URL_REAL = 'https://script.google.com/macros/s/AKfycbyuj_DauBbE9_hW0l6
 // Entorno de prueba: copia del Sheet con MODO=PRUEBA. Se elige en la pantalla de entrada (o con ?prueba).
 const API_URL_PRUEBA = 'https://script.google.com/macros/s/AKfycbze99vo9s-nQHHfzNFM9e8MAWeiU0vonyMGYOw2gmvcwO28h8oS3iYySkz1Tvlz0zlF/exec';
 let PRUEBA = false, API_URL = API_URL_REAL, LS = {};
-const VERSION = '2.0';
+const VERSION = '2.1';
 const TIEMPO_LIMITE = 30000; // si el servidor no responde en 30 s se trata como "sin señal" y la app sigue
 
 /* ---------------- registro de fallos (diagnóstico) ---------------- */
@@ -260,6 +269,44 @@ function aplicaA(p, ub) {
   const cumple = t => t === z || nom.startsWith(t); // zona exacta o inicio del nombre del área
   const incl = zs.filter(x => x[0] !== '-'), excl = zs.filter(x => x[0] === '-').map(x => x.slice(1).trim());
   return (!incl.length || incl.some(cumple)) && !excl.some(cumple);
+}
+/* ---------- Listas de áreas plegables por zona + buscador (v2.1) ---------- */
+const sinAcento = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+S.abiertas = S.abiertas || {}; S.busca = S.busca || {};
+function buscador(key, ph) {
+  const v = S.busca[key] || '';
+  return `<div class="busca"><span>🔍</span><input id="busca_${key}" type="search" value="${esc(v)}" placeholder="${ph}" oninput="buscar('${key}',this.value)" autocomplete="off">${v ? `<button aria-label="Borrar" onclick="buscar('${key}','')">×</button>` : ''}</div>`;
+}
+function buscar(key, v) {
+  S.busca[key] = v; render();
+  const i = $('#busca_' + key); if (i) { i.focus(); const n = i.value.length; try { i.setSelectionRange(n, n); } catch (e) { } }
+}
+function toggleZona(key, z) { const k = key + '|' + z; S.abiertas[k] = !S.abiertas[k]; render(); }
+// ubs: áreas; fila(a): HTML de una fila; pct(lista): % de la zona; sel: Set de seleccionadas (opcional)
+function listaZonas(key, ubs, fila, pct, sel) {
+  const q = sinAcento(S.busca[key]).trim();
+  const coincide = a => !q || sinAcento(a.nombre).includes(q) || sinAcento(a.zona).includes(q);
+  const zonas = {}; ubs.forEach(a => (zonas[a.zona] = zonas[a.zona] || []).push(a));
+  let html = '', hay = 0;
+  Object.keys(zonas).forEach(z => {
+    const todas = zonas[z], vis = todas.filter(coincide);
+    if (!vis.length) return;
+    hay += vis.length;
+    const nSel = sel ? todas.filter(a => sel.has(a.id)).length : 0;
+    const abierta = q ? true : !!S.abiertas[key + '|' + z];
+    html += `<div class="zona ${abierta ? 'abierta' : ''}"><button class="zh" onclick="toggleZona('${key}','${esc(z).replace(/'/g, "\\'")}')">
+      <span class="fl">▸</span><span class="zn">${esc(z)}<small>${q ? vis.length + ' de ' + todas.length + (todas.length === 1 ? ' área' : ' áreas') : todas.length + (todas.length === 1 ? ' área · ' : ' áreas · ') + (abierta ? 'toca para cerrar' : 'toca para ver')}</small></span>
+      ${nSel ? `<span class="zs">✓ ${nSel}</span>` : ''}<span class="zp">${Math.round(pct(todas))}%</span></button>
+      ${abierta ? `<div class="zc">${vis.map(fila).join('')}</div>` : ''}</div>`;
+  });
+  const fuera = sel && q ? ubs.filter(a => sel.has(a.id) && !coincide(a)).length : 0;
+  return (fuera ? `<p class="muted" style="font-size:12px">${fuera} seleccionada(s) no coinciden con la búsqueda; siguen seleccionadas.</p>` : '')
+    + (html || `<p class="muted">Nada coincide con "${esc(S.busca[key])}".</p>`)
+    + (q || !Object.keys(zonas).length ? '' : `<div class="fila" style="margin-top:6px"><button class="btn peq" onclick="abrirTodas('${key}',true)">Abrir todas</button><button class="btn peq" onclick="abrirTodas('${key}',false)">Cerrar todas</button></div>`);
+}
+function abrirTodas(key, v) {
+  const ubs = key.startsWith('av') ? ubsDeModo(S.avModo) : ubsDeModo(S.modo);
+  [...new Set(ubs.map(a => a.zona))].forEach(z => S.abiertas[key + '|' + z] = v); render();
 }
 const partidasUb = ub => S.datos.partidas.filter(p => p.activa && aplicaA(p, ub));
 // Hitos por nivel de habitaciones (cronograma BIPG: desbloqueo con luz y agua / con muebles)
@@ -445,12 +492,11 @@ function vAnotar() {
       <div class="grid">${delNivel.map(h => { const p = pctUb(h, S.partida); return `<div class="hab ${clase(p)} ${S.sel.has(h.id) ? 'sel' : ''} ${tieneObs(h, S.partida) ? 'obs' : ''} ${atrasada(h) ? 'atras' : ''}" onclick="toggleSel('${h.id}')">${esc(h.nombre)}<small>${p}%</small></div>`; }).join('')}</div>`;
   } else {
     const pa = S.parMap[S.partida];
-    const zonas = {}; ubsDeModo(S.modo).forEach(a => (zonas[a.zona] = zonas[a.zona] || []).push(a));
     const aviso = seleccion.length && !ps.length ? `<p class="muted" style="color:var(--rojo)">Las áreas elegidas no comparten ninguna partida. Anótalas por separado.</p>` : '';
-    selector = aviso + Object.keys(zonas).map(z => `<h2 class="niv">${esc(z)}</h2>` + zonas[z].map(a => {
-      // Sin selección: % general del área. Con selección, las que no comparten partidas con lo elegido se ven atenuadas.
+    const key = 'an' + S.modo;
+    selector = aviso + buscador(key, 'Buscar zona o área… ej. azotea, cámara, lobby') + listaZonas(key, ubsDeModo(S.modo), a => {
       const ap = !seleccion.length || S.sel.has(a.id) || partidasAnotar(seleccion.concat([a])).length > 0, p = pctUb(a);
-      return `<div class="area ${S.sel.has(a.id) ? 'sel' : ''} ${ap ? '' : 'na'} ${vencida(a, pctUb(a)) ? 'venc' : ''}" onclick="toggleSel('${a.id}')"><span class="chk">${S.sel.has(a.id) ? '✓' : ''}</span><span class="nom">${esc(a.nombre)}${ap ? '' : '<small>Otras partidas: anótala por separado</small>'}</span>${barra(p)}</div>`; }).join('')).join('');
+      return `<div class="area ${S.sel.has(a.id) ? 'sel' : ''} ${ap ? '' : 'na'} ${vencida(a, pctUb(a)) ? 'venc' : ''}" onclick="toggleSel('${a.id}')"><span class="chk">${S.sel.has(a.id) ? '✓' : ''}</span><span class="nom">${esc(a.nombre)}${ap ? '' : '<small>Otras partidas: anótala por separado</small>'}</span>${barra(p)}</div>`; }, l => prom(l.map(a => pctUb(a))), S.sel);
   }
   const pctTxt = S.pct === null ? 'una nota (sin cambiar el %)' : S.pct + '%';
   const nombres = seleccion.map(x => x.nombre);
@@ -547,12 +593,10 @@ function vAvance() {
         <div class="grid">${hs.map((h, i) => `<div class="hab ${clase(vals[i])} ${tieneObs(h, S.fPartida) ? 'obs' : ''} ${atrasada(h) ? 'atras' : ''}" onclick="ficha('${h.id}')">${esc(h.nombre)}<small>${Math.round(vals[i])}%</small></div>`).join('')}</div>`;
     }).join('');
   } else {
-    const zonas = {}; ubsDeModo(S.avModo).filter(a => !fP || aplicaA(fP, a)).forEach(a => (zonas[a.zona] = zonas[a.zona] || []).push(a));
-    cuerpo = Object.keys(zonas).map(z => {
-      const vals = zonas[z].map(a => pctUb(a, S.fPartida));
-      return `<h2 class="niv"><span>${esc(z)}</span><span>${Math.round(prom(vals))}%</span></h2>` +
-        zonas[z].map((a, i) => `<div class="area ${vencida(a, pctUb(a)) ? 'venc' : ''}" onclick="ficha('${a.id}')"><span class="nom">${esc(a.nombre)}${tieneObs(a, S.fPartida) ? ' <span class="tag rojo">obs.</span>' : ''}<small>${tagEntrega(a, pctUb(a))}</small></span>${barra(vals[i])}</div>`).join('');
-    }).join('');
+    const key = 'av' + S.avModo;
+    cuerpo = buscador(key, 'Buscar zona o área…') + listaZonas(key, ubsDeModo(S.avModo).filter(a => !fP || aplicaA(fP, a)),
+      a => `<div class="area ${vencida(a, pctUb(a)) ? 'venc' : ''}" onclick="ficha('${a.id}')"><span class="nom">${esc(a.nombre)}${tieneObs(a, S.fPartida) ? ' <span class="tag rojo">obs.</span>' : ''}<small>${tagEntrega(a, pctUb(a))}</small></span>${barra(pctUb(a, S.fPartida))}</div>`,
+      l => prom(l.map(a => pctUb(a, S.fPartida))));
   }
   $('#main').innerHTML = `
     <div class="kpis"><div class="kpi"><div>${Math.round(prom(ph))}%</div><span>Habitaciones</span></div><div class="kpi"><div>${Math.round(prom(pa))}%</div><span>Áreas comunes</span></div>${Q.length ? `<div class="kpi"><div>${Math.round(prom(pq))}%</div><span>Equipos</span></div>` : ''}<div class="kpi"><div>${Math.round(prom(ph.concat(pa, pq)))}%</div><span>Obra total</span></div></div>
