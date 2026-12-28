@@ -65,6 +65,7 @@ textarea{min-height:64px}
 .c0{background:#e5e7eb}.c1{background:#b1a0c7}.c2{background:#c4bd97}.c3{background:#8db4e2}.c4{background:#92d050}
 .area{display:flex;align-items:center;gap:8px;padding:9px 6px;border-bottom:1px solid #f1f1f1;cursor:pointer}
 .area.sel{background:#e0ecf7}
+.area.na .nom,.area.na .barra{opacity:.55}
 .area.venc{background:#fee2e2;border-left:4px solid #dc2626}
 .hab.atras{box-shadow:inset 0 0 0 3px #dc2626}.hab.atras small{color:#b91c1c;font-weight:700}
 .hab.sel.atras{box-shadow:0 0 0 2px var(--azul),inset 0 0 0 3px #dc2626}
@@ -136,7 +137,7 @@ const API_URL_REAL = 'https://script.google.com/macros/s/AKfycbyuj_DauBbE9_hW0l6
 // Entorno de prueba: copia del Sheet con MODO=PRUEBA. Se elige en la pantalla de entrada (o con ?prueba).
 const API_URL_PRUEBA = 'https://script.google.com/macros/s/AKfycbze99vo9s-nQHHfzNFM9e8MAWeiU0vonyMGYOw2gmvcwO28h8oS3iYySkz1Tvlz0zlF/exec';
 let PRUEBA = false, API_URL = API_URL_REAL, LS = {};
-const VERSION = '1.9.1';
+const VERSION = '1.9.2';
 const TIEMPO_LIMITE = 30000; // si el servidor no responde en 30 s se trata como "sin señal" y la app sigue
 
 /* ---------------- registro de fallos (diagnóstico) ---------------- */
@@ -423,9 +424,10 @@ function ir(v) { S.vista = v; render(); window.scrollTo(0, 0); }
 
 /* ---------------- ANOTAR ---------------- */
 function vAnotar() {
-  const ps = partidasDe(S.modo);
-  if (!ps.find(p => p.id === S.partida)) S.partida = ps[0]?.id || '';
   const seleccion = [...S.sel].map(id => S.ubiMap[id]).filter(Boolean);
+  // Áreas/equipos: siempre se ven todos; la lista de partidas se ajusta a lo seleccionado (solo las que aplican a todos)
+  const ps = partidasAnotar(seleccion);
+  if (!ps.find(p => p.id === S.partida)) S.partida = (S.modo !== 'HAB' && seleccion.length) ? '' : (ps[0]?.id || '');
   let selector = '';
   if (S.modo === 'HAB') {
     const niveles = [...new Set(habs().map(h => h.nivel))].sort();
@@ -436,17 +438,21 @@ function vAnotar() {
       <div class="grid">${delNivel.map(h => { const p = pctUb(h, S.partida); return `<div class="hab ${clase(p)} ${S.sel.has(h.id) ? 'sel' : ''} ${tieneObs(h, S.partida) ? 'obs' : ''} ${atrasada(h) ? 'atras' : ''}" onclick="toggleSel('${h.id}')">${esc(h.nombre)}<small>${p}%</small></div>`; }).join('')}</div>`;
   } else {
     const pa = S.parMap[S.partida];
-    const zonas = {}; ubsDeModo(S.modo).filter(a => aplicaA(pa, a)).forEach(a => (zonas[a.zona] = zonas[a.zona] || []).push(a));
-    selector = (pa && pa.zonas ? `<p class="muted">Esta partida aplica solo a: <b>${esc(pa.zonas)}</b></p>` : '') + Object.keys(zonas).map(z => `<h2 class="niv">${esc(z)}</h2>` + zonas[z].map(a => { const p = pctUb(a, S.partida); return `<div class="area ${S.sel.has(a.id) ? 'sel' : ''} ${vencida(a, pctUb(a)) ? 'venc' : ''}" onclick="toggleSel('${a.id}')"><span class="chk">${S.sel.has(a.id) ? '✓' : ''}</span><span class="nom">${esc(a.nombre)}</span>${barra(p)}</div>`; }).join('')).join('');
+    const zonas = {}; ubsDeModo(S.modo).forEach(a => (zonas[a.zona] = zonas[a.zona] || []).push(a));
+    const aviso = !ps.length ? `<p class="muted" style="color:var(--rojo)">Las áreas elegidas no comparten ninguna partida. Anótalas por separado.</p>`
+      : (seleccion.length && !S.partida ? `<p class="muted" style="color:var(--ambar)">Elige en el paso 1 una de las partidas de ${seleccion.length === 1 ? esc(seleccion[0].nombre) : 'las áreas elegidas'}.</p>` : '');
+    selector = aviso + Object.keys(zonas).map(z => `<h2 class="niv">${esc(z)}</h2>` + zonas[z].map(a => {
+      const ap = !pa || aplicaA(pa, a), p = ap && pa ? pctUb(a, S.partida) : pctUb(a);
+      return `<div class="area ${S.sel.has(a.id) ? 'sel' : ''} ${ap ? '' : 'na'} ${vencida(a, pctUb(a)) ? 'venc' : ''}" onclick="toggleSel('${a.id}')"><span class="chk">${S.sel.has(a.id) ? '✓' : ''}</span><span class="nom">${esc(a.nombre)}${ap ? '' : '<small>No lleva esta partida · toca para elegir la suya</small>'}</span>${barra(p)}</div>`; }).join('')).join('');
   }
   const pctTxt = S.pct === null ? 'una nota (sin cambiar el %)' : S.pct + '%';
   const nombres = seleccion.map(x => x.nombre);
-  const bajan = seleccion.filter(x => S.pct !== null && pctUb(x, S.partida) > S.pct).map(x => x.nombre);
+  const bajan = seleccion.filter(x => S.partida && S.pct !== null && pctUb(x, S.partida) > S.pct).map(x => x.nombre);
   $('#main').innerHTML = `
     <div class="card">
       <div class="seg">${MODOS().map(m => `<button class="${S.modo === m[0] ? 'on' : ''}" onclick="cambiarModo('${m[0]}')">${m[1]}</button>`).join('')}</div>
       <label>1 · Partida</label>
-      <select onchange="S.partida=this.value;render()">${ps.map(p => `<option value="${p.id}" ${p.id === S.partida ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select>
+      <select onchange="S.partida=this.value;render()">${S.partida ? '' : `<option value="" selected disabled>${ps.length ? '— Elige la partida —' : '— Sin partidas en común —'}</option>`}${ps.map(p => `<option value="${p.id}" ${p.id === S.partida ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select>
       <label>2 · Avance</label>
       <div class="pcts">${PCTS.map(p => `<button class="${S.pct === p ? 'on' : ''}" onclick="S.pct=${p};render()">${p}</button>`).join('')}<button class="${S.pct === null ? 'on' : ''}" style="font-size:12px" onclick="S.pct=null;render()">Solo nota</button></div>
       <label style="display:flex;gap:8px;align-items:center;margin-top:10px;color:#111"><input type="checkbox" style="width:22px;height:22px" ${S.obs ? 'checked' : ''} onchange="S.obs=this.checked;render()"> Con observación / bloqueado</label>
@@ -457,11 +463,15 @@ function vAnotar() {
     <div class="card">
       <label>4 · Nota ${S.obs || S.pct === null ? '(obligatoria)' : '(opcional)'}</label>
       <textarea id="nota" placeholder="Ej.: instalando ductos, falta material de extracción" oninput="S.nota=this.value">${esc(S.nota)}</textarea>
-      <div class="resumen">${S.sel.size ? `Se registrará <b>${pctTxt}</b> de <b>${esc(S.parMap[S.partida]?.nombre || '')}</b> en <b>${S.sel.size}</b>: ${esc(nombres.slice(0, 30).join(', '))}${nombres.length > 30 ? '…' : ''}` : 'Elige avance y al menos una ubicación.'}
+      <div class="resumen">${S.sel.size ? `Se registrará <b>${pctTxt}</b> de <b>${esc(S.parMap[S.partida]?.nombre || '(elige la partida)')}</b> en <b>${S.sel.size}</b>: ${esc(nombres.slice(0, 30).join(', '))}${nombres.length > 30 ? '…' : ''}` : 'Elige avance y al menos una ubicación.'}
         ${bajan.length ? `<br><span style="color:var(--ambar)">Atención: baja el avance registrado en ${esc(bajan.join(', '))}.</span>` : ''}</div>
-      <button class="btn pri" style="width:100%" onclick="guardar()" ${S.sel.size && (S.pct !== null || S.obs || S.nota.trim()) ? '' : 'disabled'}>Guardar anotación</button>
+      <button class="btn pri" style="width:100%" onclick="guardar()" ${S.sel.size && S.partida && (S.pct !== null || S.obs || S.nota.trim()) ? '' : 'disabled'}>Guardar anotación</button>
       ${S.errores.length ? `<p class="muted" style="color:var(--rojo)">${S.errores.length} lote(s) rechazados por el servidor. <a href="#" onclick="verErrores();return false">Ver</a></p>` : ''}
     </div>`;
+}
+function partidasAnotar(seleccion) {
+  const todas = partidasDe(S.modo);
+  return S.modo === 'HAB' || !seleccion.length ? todas : todas.filter(p => seleccion.every(u => aplicaA(p, u)));
 }
 function cambiarModo(m) { S.modo = m; S.sel.clear(); S.partida = ''; render(); }
 function toggleSel(id) { S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); render(); }
@@ -484,6 +494,9 @@ function agregarRango() {
   toast(out.length + ' habitaciones agregadas' + (malos.length ? '. No reconocidas: ' + malos.join(', ') : ''));
 }
 function guardar() {
+  const sel = [...S.sel].map(id => S.ubiMap[id]).filter(Boolean), pa = S.parMap[S.partida];
+  if (!pa) return toast('Elige la partida');
+  if (sel.some(u => !aplicaA(pa, u))) return toast('Esa partida no aplica a todas las áreas elegidas');
   if ((S.obs || S.pct === null) && !S.nota.trim()) return toast('Escribe una nota');
   const lote = uid(), ts = new Date().toISOString();
   const items = [...S.sel].map(id => ({ client_id: uid() + id, ubicacion_id: id, partida_id: S.partida, pct: S.pct, obs: S.obs, nota: S.nota.trim(), lote_id: lote, ts_cliente: ts }));
