@@ -75,8 +75,8 @@ textarea{min-height:64px}
 .barra{width:80px;height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden;flex:none}
 .barra i{display:block;height:100%}
 .pct{width:40px;text-align:right;font-weight:600;font-size:13px;flex:none}
-.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
-.kpi{background:#fff;border:1px solid var(--borde);border-radius:10px;padding:10px;text-align:center}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:6px;margin-bottom:12px}
+.kpi{background:#fff;border:1px solid var(--borde);border-radius:10px;padding:8px 4px;text-align:center}
 .kpi div{font-size:24px;font-weight:700;color:var(--azul)}
 .kpi span{font-size:12px;color:var(--gris)}
 .tag{display:inline-block;font-size:11px;padding:2px 6px;border-radius:10px;background:#e5e7eb;color:#374151;white-space:nowrap}
@@ -136,7 +136,7 @@ const API_URL_REAL = 'https://script.google.com/macros/s/AKfycbyuj_DauBbE9_hW0l6
 // Entorno de prueba: copia del Sheet con MODO=PRUEBA. Se elige en la pantalla de entrada (o con ?prueba).
 const API_URL_PRUEBA = 'https://script.google.com/macros/s/AKfycbze99vo9s-nQHHfzNFM9e8MAWeiU0vonyMGYOw2gmvcwO28h8oS3iYySkz1Tvlz0zlF/exec';
 let PRUEBA = false, API_URL = API_URL_REAL, LS = {};
-const VERSION = '1.7';
+const VERSION = '1.9';
 const TIEMPO_LIMITE = 30000; // si el servidor no responde en 30 s se trata como "sin señal" y la app sigue
 
 /* ---------------- registro de fallos (diagnóstico) ---------------- */
@@ -236,21 +236,37 @@ function aplicarItemLocal(it) {
   S.est[k] = { pct: it.pct === null ? prev.pct : it.pct, obs: !!it.obs, ts: it.ts_cliente, usuario: S.datos?.usuario?.nombre, pendiente: true };
 }
 const habs = () => S.datos.ubicaciones.filter(u => u.tipo === 'HAB' && u.activa);
-const areas = () => S.datos.ubicaciones.filter(u => u.tipo === 'AREA' && u.activa);
+// Equipos (cuarto de máquinas, azotea…) = áreas con tipo_hab 'EQUIPO'; tienen sus propias partidas
+const esEquipo = u => u.tipo === 'AREA' && u.tipo_hab === 'EQUIPO';
+const todasAreas = () => S.datos.ubicaciones.filter(u => u.tipo === 'AREA' && u.activa);
+const areas = () => todasAreas().filter(u => !esEquipo(u));
+const equipos = () => todasAreas().filter(esEquipo);
+const ubsDeModo = m => m === 'EQUIPO' ? equipos() : areas();
+const MODOS = () => [['HAB', 'Habitaciones'], ['AREA', 'Áreas comunes']].concat(equipos().length ? [['EQUIPO', 'Equipos']] : []);
+// Igual que aplicaA_ del servidor: tipo + zonas ("Azotea" = solo esa zona; "-Azotea" = todas menos esa)
+function aplicaA(p, ub) {
+  if (!p || p.activa === false) return false;
+  let ok = ub.tipo === 'HAB' ? (p.aplica === 'HAB' || p.aplica === 'AMBAS') : esEquipo(ub) ? p.aplica === 'EQUIPO' : ub.tipo === 'AREA' ? (p.aplica === 'AREA' || p.aplica === 'AMBAS') : false;
+  if (!ok || ub.tipo === 'HAB') return ok;
+  const zs = String(p.zonas || '').split(',').map(z => z.trim().toLowerCase()).filter(Boolean), z = String(ub.zona).trim().toLowerCase();
+  const incl = zs.filter(x => x[0] !== '-'), excl = zs.filter(x => x[0] === '-').map(x => x.slice(1).trim());
+  return (!incl.length || incl.includes(z)) && !excl.includes(z);
+}
+const partidasUb = ub => S.datos.partidas.filter(p => p.activa && aplicaA(p, ub));
 // Hitos por nivel de habitaciones (cronograma BIPG: desbloqueo con luz y agua / con muebles)
 const hitosNivel = n => S.datos.ubicaciones.filter(u => u.tipo === 'HITO' && u.activa && Number(u.nivel) === Number(n)).sort((a, b) => a.orden - b.orden);
 const HITO_TXT = { DESBLOQUEO: 'Desbloqueo con luz y agua', MUEBLES: 'Con muebles' };
 // Una habitación está atrasada si algún hito de su nivel ya venció, no se recibió y ella no está al 100%
 function atrasada(h) { const p = pctUb(h); return p < 100 && hitosNivel(h.nivel).some(x => vencida(x, p)); }
-const partidasDe = tipo => S.datos.partidas.filter(p => p.activa && (p.aplica === 'AMBAS' || p.aplica === tipo));
+const partidasDe = tipo => S.datos.partidas.filter(p => p.activa && (tipo === 'EQUIPO' ? p.aplica === 'EQUIPO' : (p.aplica === 'AMBAS' || p.aplica === tipo)));
 function pctUb(ub, pid) {
   if (ub.tipo === 'HITO') return prom(habs().filter(h => Number(h.nivel) === Number(ub.nivel)).map(h => pctUb(h)));
   if (pid) { const e = S.est[ub.id + '|' + pid]; return e ? e.pct : 0; }
-  const ps = partidasDe(ub.tipo); if (!ps.length) return 0;
+  const ps = partidasUb(ub); if (!ps.length) return 0;
   return ps.reduce((s, p) => s + (S.est[ub.id + '|' + p.id]?.pct || 0), 0) / ps.length;
 }
 const prom = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
-function tieneObs(ub, pid) { return (pid ? [pid] : partidasDe(ub.tipo).map(p => p.id)).some(p => S.est[ub.id + '|' + p]?.obs); }
+function tieneObs(ub, pid) { return (pid ? [pid] : partidasUb(ub).map(p => p.id)).some(p => S.est[ub.id + '|' + p]?.obs); }
 function infoEntrega(a) {
   const orig = a.entrega_original, vig = a.entrega_vigente || orig, rec = a.recibida, ref = rec || hoy();
   return { orig, vig, rec, faltan: vig ? dias(hoy(), vig) : null, atrasoOrig: orig ? Math.max(0, dias(orig, ref)) : null, reprog: (S.datos.entregas || []).filter(e => e.ubicacion_id === a.id && e.evento === 'REPROGRAMADA').length };
@@ -418,22 +434,23 @@ function vAnotar() {
       <div class="fila" style="margin-bottom:8px"><button class="btn peq" onclick="todoNivel()">Todo el nivel ${S.nivel}</button><button class="btn peq" onclick="S.sel.clear();render()">Limpiar selección</button></div>
       <div class="grid">${delNivel.map(h => { const p = pctUb(h, S.partida); return `<div class="hab ${clase(p)} ${S.sel.has(h.id) ? 'sel' : ''} ${tieneObs(h, S.partida) ? 'obs' : ''} ${atrasada(h) ? 'atras' : ''}" onclick="toggleSel('${h.id}')">${esc(h.nombre)}<small>${p}%</small></div>`; }).join('')}</div>`;
   } else {
-    const zonas = {}; areas().forEach(a => (zonas[a.zona] = zonas[a.zona] || []).push(a));
-    selector = Object.keys(zonas).map(z => `<h2 class="niv">${esc(z)}</h2>` + zonas[z].map(a => { const p = pctUb(a, S.partida); return `<div class="area ${S.sel.has(a.id) ? 'sel' : ''} ${vencida(a, pctUb(a)) ? 'venc' : ''}" onclick="toggleSel('${a.id}')"><span class="chk">${S.sel.has(a.id) ? '✓' : ''}</span><span class="nom">${esc(a.nombre)}</span>${barra(p)}</div>`; }).join('')).join('');
+    const pa = S.parMap[S.partida];
+    const zonas = {}; ubsDeModo(S.modo).filter(a => aplicaA(pa, a)).forEach(a => (zonas[a.zona] = zonas[a.zona] || []).push(a));
+    selector = (pa && pa.zonas ? `<p class="muted">Esta partida aplica solo a: <b>${esc(pa.zonas)}</b></p>` : '') + Object.keys(zonas).map(z => `<h2 class="niv">${esc(z)}</h2>` + zonas[z].map(a => { const p = pctUb(a, S.partida); return `<div class="area ${S.sel.has(a.id) ? 'sel' : ''} ${vencida(a, pctUb(a)) ? 'venc' : ''}" onclick="toggleSel('${a.id}')"><span class="chk">${S.sel.has(a.id) ? '✓' : ''}</span><span class="nom">${esc(a.nombre)}</span>${barra(p)}</div>`; }).join('')).join('');
   }
   const pctTxt = S.pct === null ? 'una nota (sin cambiar el %)' : S.pct + '%';
   const nombres = seleccion.map(x => x.nombre);
   const bajan = seleccion.filter(x => S.pct !== null && pctUb(x, S.partida) > S.pct).map(x => x.nombre);
   $('#main').innerHTML = `
     <div class="card">
-      <div class="seg">${[['HAB', 'Habitaciones'], ['AREA', 'Áreas comunes']].map(m => `<button class="${S.modo === m[0] ? 'on' : ''}" onclick="cambiarModo('${m[0]}')">${m[1]}</button>`).join('')}</div>
+      <div class="seg">${MODOS().map(m => `<button class="${S.modo === m[0] ? 'on' : ''}" onclick="cambiarModo('${m[0]}')">${m[1]}</button>`).join('')}</div>
       <label>1 · Partida</label>
       <select onchange="S.partida=this.value;render()">${ps.map(p => `<option value="${p.id}" ${p.id === S.partida ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select>
       <label>2 · Avance</label>
       <div class="pcts">${PCTS.map(p => `<button class="${S.pct === p ? 'on' : ''}" onclick="S.pct=${p};render()">${p}</button>`).join('')}<button class="${S.pct === null ? 'on' : ''}" style="font-size:12px" onclick="S.pct=null;render()">Solo nota</button></div>
       <label style="display:flex;gap:8px;align-items:center;margin-top:10px;color:#111"><input type="checkbox" style="width:22px;height:22px" ${S.obs ? 'checked' : ''} onchange="S.obs=this.checked;render()"> Con observación / bloqueado</label>
     </div>
-    <div class="card"><h3>3 · ${S.modo === 'HAB' ? 'Habitaciones' : 'Áreas'} <span class="muted">(${S.sel.size} seleccionadas)</span></h3>
+    <div class="card"><h3>3 · ${{ HAB: 'Habitaciones', AREA: 'Áreas', EQUIPO: 'Equipos' }[S.modo]} <span class="muted">(${S.sel.size} seleccionadas)</span></h3>
       <div class="leyenda"><span><i class="c0"></i>0%</span><span><i class="c1"></i>25</span><span><i class="c2"></i>50</span><span><i class="c3"></i>75</span><span><i class="c4"></i>100</span><span><i style="background:#111;border-radius:50%;border:1.5px solid #fff;box-shadow:0 0 0 1px #111"></i>observación</span></div>
       ${selector}</div>
     <div class="card">
@@ -471,7 +488,7 @@ function guardar() {
   const items = [...S.sel].map(id => ({ client_id: uid() + id, ubicacion_id: id, partida_id: S.partida, pct: S.pct, obs: S.obs, nota: S.nota.trim(), lote_id: lote, ts_cliente: ts }));
   items.forEach(it => { S.cola.push(it); aplicarItemLocal(it); });
   guardarCola();
-  toast(`Guardado: ${items.length} ${S.modo === 'HAB' ? (items.length === 1 ? 'habitación' : 'habitaciones') : (items.length === 1 ? 'área' : 'áreas')}${navigator.onLine ? '' : ' (se enviará al tener señal)'}`);
+  toast(`Guardado: ${items.length} ${S.modo === 'HAB' ? (items.length === 1 ? 'habitación' : 'habitaciones') : S.modo === 'EQUIPO' ? (items.length === 1 ? 'equipo' : 'equipos') : (items.length === 1 ? 'área' : 'áreas')}${navigator.onLine ? '' : ' (se enviará al tener señal)'}`);
   S.sel.clear(); S.nota = ''; S.obs = false;
   render(); sincronizar();
 }
@@ -482,8 +499,10 @@ function verErrores() {
 
 /* ---------------- AVANCE ---------------- */
 function vAvance() {
-  const H = habs(), A = areas();
-  const ph = H.map(h => pctUb(h)), pa = A.map(a => pctUb(a));
+  const H = habs(), A = areas(), Q = equipos();
+  if (!MODOS().some(m => m[0] === S.avModo)) S.avModo = 'HAB';
+  const ph = H.map(h => pctUb(h)), pa = A.map(a => pctUb(a)), pq = Q.map(a => pctUb(a));
+  const fP = S.parMap[S.fPartida];
   const psF = partidasDe(S.avModo);
   if (S.fPartida && !psF.find(p => p.id === S.fPartida)) S.fPartida = '';
   let cuerpo = '';
@@ -497,7 +516,7 @@ function vAvance() {
         <div class="grid">${hs.map((h, i) => `<div class="hab ${clase(vals[i])} ${tieneObs(h, S.fPartida) ? 'obs' : ''} ${atrasada(h) ? 'atras' : ''}" onclick="ficha('${h.id}')">${esc(h.nombre)}<small>${Math.round(vals[i])}%</small></div>`).join('')}</div>`;
     }).join('');
   } else {
-    const zonas = {}; A.forEach(a => (zonas[a.zona] = zonas[a.zona] || []).push(a));
+    const zonas = {}; ubsDeModo(S.avModo).filter(a => !fP || aplicaA(fP, a)).forEach(a => (zonas[a.zona] = zonas[a.zona] || []).push(a));
     cuerpo = Object.keys(zonas).map(z => {
       const vals = zonas[z].map(a => pctUb(a, S.fPartida));
       return `<h2 class="niv"><span>${esc(z)}</span><span>${Math.round(prom(vals))}%</span></h2>` +
@@ -505,9 +524,9 @@ function vAvance() {
     }).join('');
   }
   $('#main').innerHTML = `
-    <div class="kpis"><div class="kpi"><div>${Math.round(prom(ph))}%</div><span>Habitaciones</span></div><div class="kpi"><div>${Math.round(prom(pa))}%</div><span>Áreas comunes</span></div><div class="kpi"><div>${Math.round(prom(ph.concat(pa)))}%</div><span>Obra total</span></div></div>
+    <div class="kpis"><div class="kpi"><div>${Math.round(prom(ph))}%</div><span>Habitaciones</span></div><div class="kpi"><div>${Math.round(prom(pa))}%</div><span>Áreas comunes</span></div>${Q.length ? `<div class="kpi"><div>${Math.round(prom(pq))}%</div><span>Equipos</span></div>` : ''}<div class="kpi"><div>${Math.round(prom(ph.concat(pa, pq)))}%</div><span>Obra total</span></div></div>
     <div class="card">
-      <div class="seg">${[['HAB', 'Habitaciones'], ['AREA', 'Áreas comunes']].map(m => `<button class="${S.avModo === m[0] ? 'on' : ''}" onclick="S.avModo='${m[0]}';S.fPartida='';render()">${m[1]}</button>`).join('')}</div>
+      <div class="seg">${MODOS().map(m => `<button class="${S.avModo === m[0] ? 'on' : ''}" onclick="S.avModo='${m[0]}';S.fPartida='';render()">${m[1]}</button>`).join('')}</div>
       <label>Ver partida</label>
       <select onchange="S.fPartida=this.value;render()"><option value="">Todas (promedio)</option>${psF.map(p => `<option value="${p.id}" ${p.id === S.fPartida ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select>
       <div class="leyenda"><span><i class="c0"></i>0%</span><span><i class="c1"></i>1-49</span><span><i class="c2"></i>50-74</span><span><i class="c3"></i>75-99</span><span><i class="c4"></i>100</span>${S.avModo === 'HAB' ? '<span><i style="box-shadow:inset 0 0 0 2px #dc2626"></i>atrasada</span>' : ''}<span>Toca para ver la ficha</span></div>
@@ -532,7 +551,7 @@ async function ficha(id) {
   catch (e) { pintarFicha(ub, { registros: S.datos.recientes.filter(r => r.ubicacion_id === id), entregas: (S.datos.entregas || []).filter(x => x.ubicacion_id === id), parcial: true }); }
 }
 function pintarFicha(ub, h) {
-  const ps = partidasDe(ub.tipo);
+  const ps = partidasUb(ub);
   let html = `<div class="fila" style="align-items:flex-start"><div><h3 style="margin:0;color:var(--azul)">${ub.tipo === 'HAB' ? 'Habitación ' : ''}${esc(ub.nombre)}</h3>
     <span class="muted">${ub.tipo === 'HAB' ? esc(ub.tipo_hab) + ' · Nivel ' + ub.nivel + (ub.par ? ' · connecting con ' + ub.par : '') : ub.tipo === 'HITO' ? 'Todas las habitaciones del nivel ' + ub.nivel + ' · % = promedio del nivel' : esc(ub.zona)}</span></div>
     <div style="flex:none;font-size:26px;font-weight:700;color:var(--azul)">${Math.round(pctUb(ub))}%</div></div>`;
@@ -715,32 +734,37 @@ async function guardarUsuario() {
   } catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); }
 }
 function admPartidas() {
-  const e = S.edPartida, ap = { HAB: 'Habitaciones', AREA: 'Áreas', AMBAS: 'Ambas' };
+  const e = S.edPartida, ap = { HAB: 'Habitaciones', AREA: 'Áreas', EQUIPO: 'Equipos', AMBAS: 'Habitaciones y áreas' };
+  const zonasTodas = [...new Set(todasAreas().map(a => a.zona))].sort();
   return `${e ? `<div class="card"><h3>${e.id ? 'Editar partida' : 'Nueva partida'}</h3>
       <label>Nombre</label><input id="pNom" value="${esc(e.nombre || '')}">
       <label>Aplica a</label><select id="pApl">${Object.keys(ap).map(k => `<option value="${k}" ${e.aplica === k ? 'selected' : ''}>${ap[k]}</option>`).join('')}</select>
-      <label>Orden</label><input id="pOrd" type="number" value="${e.orden || ''}">
+      <label>Solo en estas zonas (opcional)</label><input id="pZon" value="${esc(e.zonas || '')}" placeholder="Vacío = todas. Ej.: Azotea · o -Azotea para excluirla">
+      <p class="muted" style="font-size:12px">Zonas: ${zonasTodas.map(esc).join(', ')}. Separa con comas. Con "-" delante se excluye esa zona.</p>
+      <label>Posición en la lista</label><input id="pOrd" type="number" min="1" value="${e.orden || ''}" placeholder="Vacío = al final">
+      <p class="muted" style="font-size:12px">Si pones un número ocupado, esa partida y las siguientes bajan un lugar.</p>
       <label style="display:flex;gap:8px;align-items:center;color:#111"><input type="checkbox" id="pAct" style="width:22px;height:22px" ${e.activa !== false ? 'checked' : ''}> Activa</label>
       <p class="muted">Desactivar una partida la saca de los cálculos sin borrar su historial.</p>
       <div class="fila"><button class="btn pri" onclick="guardarPartida()">Guardar</button><button class="btn" onclick="S.edPartida=null;render()">Cancelar</button></div></div>` : ''}
     <div class="card"><div class="fila"><h3 style="margin:0">Partidas</h3><button class="btn pri peq" style="flex:none" onclick="S.edPartida={aplica:'HAB',activa:true};render()">+ Nueva</button></div>
-    <table class="t">${S.datos.partidas.map(p => `<tr style="${p.activa ? '' : 'opacity:.5'}"><td>${p.orden}</td><td>${esc(p.nombre)}</td><td><span class="tag">${ap[p.aplica]}</span></td><td><a href="#" onclick='S.edPartida=${JSON.stringify(p).replace(/'/g, "&#39;")};render();return false'>Editar</a></td></tr>`).join('')}</table></div>`;
+    <table class="t">${S.datos.partidas.map(p => `<tr style="${p.activa ? '' : 'opacity:.5'}"><td>${p.orden}</td><td>${esc(p.nombre)}${p.zonas ? `<br><span class="muted" style="font-size:12px">zonas: ${esc(p.zonas)}</span>` : ''}</td><td><span class="tag">${ap[p.aplica] || p.aplica}</span></td><td><a href="#" onclick='S.edPartida=${JSON.stringify(p).replace(/'/g, "&#39;")};render();return false'>Editar</a></td></tr>`).join('')}</table></div>`;
 }
 async function guardarPartida() {
-  const d = { id: S.edPartida.id, nombre: $('#pNom').value, aplica: $('#pApl').value, orden: $('#pOrd').value, activa: $('#pAct').checked };
+  const d = { id: S.edPartida.id, nombre: $('#pNom').value, aplica: $('#pApl').value, orden: $('#pOrd').value, activa: $('#pAct').checked, zonas: $('#pZon').value };
   try { const r = await api('partida_guardar', { partida: d }); S.datos.partidas = r.partidas; aplicarDatos(S.datos); S.edPartida = null; toast('Partida guardada'); render(); }
   catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); }
 }
 function admAreas() {
-  const zonas = [...new Set(areas().map(a => a.zona))];
+  const zonas = [...new Set(todasAreas().map(a => a.zona))];
   const eliminadas = S.datos.ubicaciones.filter(u => u.tipo === 'AREA' && !u.activa);
   return `<div class="card"><h3>Nueva área</h3>
     <label>Nombre</label><input id="aNom">
+    <label>Tipo</label><select id="aPer"><option value="">Área (obra civil, acabados…)</option><option value="EQUIPO">Equipo (suministro, montaje, pruebas…)</option></select>
     <label>Zona</label><input id="aZon" list="zonas"><datalist id="zonas">${zonas.map(z => `<option value="${esc(z)}">`).join('')}</datalist>
     <label>Fecha de entrega comprometida (queda como original)</label><input id="aEnt" type="date">
     <p><button class="btn pri" onclick="guardarArea()">Agregar área</button></p></div>
-    <div class="card"><h3>Áreas (${areas().length})</h3><p class="muted">Para reprogramar o marcar recibida, abre el área desde Avance → Áreas comunes.</p>
-    <table class="t">${areas().map(a => { const e = infoEntrega(a); return `<tr><td>${esc(a.nombre)}<br><span class="muted">${esc(a.zona)}</span></td><td class="muted">orig. ${fCorta(e.orig)}<br>vig. ${fCorta(e.vig)}</td><td><a href="#" onclick="ficha('${a.id}');return false">Abrir</a><br><a href="#" style="color:var(--rojo)" onclick="formEliminarArea('${a.id}');return false">Eliminar</a></td></tr>`; }).join('')}</table></div>
+    <div class="card"><h3>Áreas y equipos (${areas().length} + ${equipos().length})</h3><p class="muted">Para reprogramar o marcar recibida, abre el área desde Avance → Áreas comunes.</p>
+    <table class="t">${todasAreas().map(a => { const e = infoEntrega(a); return `<tr><td>${esc(a.nombre)}${esEquipo(a) ? ' <span class="tag">equipo</span>' : ''}<br><span class="muted">${esc(a.zona)}</span></td><td class="muted">orig. ${fCorta(e.orig)}<br>vig. ${fCorta(e.vig)}</td><td><a href="#" onclick="ficha('${a.id}');return false">Abrir</a><br><a href="#" style="color:var(--rojo)" onclick="formEliminarArea('${a.id}');return false">Eliminar</a></td></tr>`; }).join('')}</table></div>
     ${eliminadas.length ? `<div class="card"><h3>Áreas eliminadas (${eliminadas.length})</h3><p class="muted">No aparecen en la app, los cálculos ni los correos. Su historial se conserva.</p>
     <table class="t">${eliminadas.map(a => `<tr><td>${esc(a.nombre)}<br><span class="muted">${esc(a.zona)}</span></td><td><a href="#" onclick="formEliminarArea('${a.id}',true);return false">Restaurar</a></td></tr>`).join('')}</table></div>` : ''}`;
 }
@@ -762,7 +786,7 @@ async function eliminarArea(id, restaurar) {
   } catch (e) { toast(e.servidor ? e.message : 'Necesitas señal'); }
 }
 async function guardarArea() {
-  const d = { nombre: $('#aNom').value, zona: $('#aZon').value, entrega: $('#aEnt').value };
+  const d = { nombre: $('#aNom').value, zona: $('#aZon').value, entrega: $('#aEnt').value, perfil: $('#aPer').value };
   try { const r = await api('area_guardar', { area: d }); S.datos.ubicaciones = r.ubicaciones; aplicarDatos(S.datos); toast('Área agregada'); render(); }
   catch (x) { toast(x.servidor ? x.message : 'Necesitas señal'); }
 }
